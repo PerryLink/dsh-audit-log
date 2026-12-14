@@ -4,7 +4,7 @@ DeepSeek Harness 的本地哈希链审计日志（**最小核 MVP 0.1.0**，host
 
 > **声明 / Disclaimer**：本项目是 PerryLink 社区插件，**与 DeepSeek 官方无关联（not affiliated with DeepSeek）**。DeepSeek、DeepSeek Harness 等名称归其各自权利人所有。许可证：Apache-2.0。
 
-`dsh-audit-log` 是审计事件的**完整性 / 保留 / SIEM 导出**权威：事件以 JSONL 追加落盘，每条记录通过 `sha256(prevHash + canonical payload)` 串成哈希链；提供 `ctx.auditLog` 服务给其他 Host 插件直接调用，同时向模型暴露 4 个工具：`audit_log_append`、`audit_log_verify`、`audit_log_export`、`audit_log_tail`。
+`dsh-audit-log` 是审计事件的**完整性 / 保留 / SIEM 导出**权威：事件以 JSONL 追加落盘，每条记录通过 `sha256(prevHash + canonical payload)` 串成哈希链；提供 `ctx.auditLog` 服务给其他 Host 插件直接调用，同时向模型暴露 4 个工具：`audit_log_append`、`audit_log_verify`、`audit_log_export`、`audit_log_tail`。挂载时（默认 `autoIngest: true`）还会监听宿主 `internal/dispatch` 的 `session/event`，自动记录 `permissionRules/decision`、`permissionRules/network` 与 `autoReview/verdict`（含 0.3.x 的 `plugin:` 前缀拼写）。
 
 ```text
 $DSH_HOME/audit-log/
@@ -31,6 +31,7 @@ $DSH_HOME/audit-log/
 | 配置项 | 默认值 | 说明 |
 |---|---|---|
 | `path` | `$DSH_HOME/audit-log/audit.jsonl` | 日志绝对路径；建议显式给绝对路径。`state` 为 `<path>.state.json`，锁为 `<path>.lock` |
+| `autoIngest` | `true` | 挂载时自动记录 permission-rules / auto-review 的三类会话事件；`false` 关闭，仅保留工具/服务显式写入 |
 | `maxEntries` | `10000` | 最多保留条数；`0` = 不限制；上限 `1,000,000`。超出时从最旧前缀裁剪 |
 | `retentionDays` | `0` | 按天保留；`0` = 关闭；上限 `36500`。`ts < now - days` 的最旧前缀被裁剪 |
 | `maxEvidenceBytes` | `16384` | 单条 `evidence` 序列化后上限（字节）；超出拒绝写入 |
@@ -42,6 +43,7 @@ $DSH_HOME/audit-log/
     - id: dsh-audit-log
       name: dsh-audit-log
       config:
+        autoIngest: true
         maxEntries: 10000
         retentionDays: 0
         maxEvidenceBytes: 16384
@@ -176,6 +178,7 @@ export function apply(ctx) {
 
 - **事件类型约定（建议，不是枚举）**：`tool.call`、`tool.result`、`policy.allow`、`policy.deny`、`approval.request`、`approval.decision`、`plugin.install`、`plugin.remove`、`plugin.enable`、`config.change`、`session.start`、`session.end`、`auth.login`、`auth.failure`、`audit.verify`、`audit.export` 等。类型最多 128 字符，写入前做脱敏。
 - **唯一权威约定**：业务插件只调用 `ctx.auditLog.append(...)` 记录事件；哈希链、保留（`maxEntries`/`retentionDays`）、锚点、脱敏、导出由本插件统一负责，业务插件不要自行落盘或另算链。
+- **自动采集**：`autoIngest` 只映射三类已知会话事件——`permissionRules/decision` → `permission-rules.decision`、`permissionRules/network` → `permission-rules.network`、`autoReview/verdict` → `auto-review.verdict`；旧拼写与 0.3.x `plugin:` 拼写都会识别。未知事件、其它工具/审批事件不采集；按 `(sessionId, event.seq, eventType)` 在内存中去重，重启后不回填，重放事件可能再次写入；采集失败静默，不阻断宿主 dispatch。需要其它事件时仍由调用方显式 `append`。
 - **`detail` vs `detailHash`**：通常直接传 `detail`，由服务计算摘要并只存摘要；若调用方已有摘要，传 `detailHash`（64 位 hex，大小写不敏感，存小写）。两者同时传时，`detailHash` 必须等于 `hashDetail(detail)`（`hashDetail` 为库导出，定义见 `lib/audit.mjs`），否则抛错。`detail` 为任意 JSON 值（工具层限制为 object）。
 - **`evidence`**：工具层为 object；库/服务层接受任意 JSON 值；写入前脱敏并受 `maxEvidenceBytes` 限制，超出直接拒绝（不截断、不写半条记录）。
 - **`ctx.auditLog` 方法**（服务创建时固定 `path`，不能经服务改路径或回填时间）：
@@ -200,7 +203,7 @@ npm test
 node --test tests/*.test.mjs
 ```
 
-覆盖：追加/链公式/校验；载荷篡改、调序、删中间/首/尾行、伪造尾部、非法 JSON、状态损坏、状态缺失与 `missing-anchor`；`detail` 不落明文与 `detailHash`；JSONL/JSON 导出、时间闭区间与类型过滤、`limit/truncated`、SIEM 字段；`maxEntries`、`retentionDays`、裁空后续链、`prune`、`applyRetention`；配置校验；常见 token 模式与对象敏感键脱敏、导出/读取再脱敏；服务 API 边界；跨进程并发 append；Cordis 插件注册/清理、工具输出 schema 与 DSH 工具 schema 子集一致性、manifest/patch/默认路径。
+覆盖：追加/链公式/校验；载荷篡改、调序、删中间/首/尾行、伪造尾部、非法 JSON、状态损坏、状态缺失与 `missing-anchor`；`detail` 不落明文与 `detailHash`；JSONL/JSON 导出、时间闭区间与类型过滤、`limit/truncated`、SIEM 字段；`maxEntries`、`retentionDays`、裁空后续链、`prune`、`applyRetention`；配置校验；常见 token 模式与对象敏感键脱敏、导出/读取再脱敏；服务 API 边界；跨进程并发 append；Cordis 插件注册/清理、工具输出 schema 与 DSH 工具 schema 子集一致性、manifest/patch/默认路径；自动采集（三类事件映射、plugin 前缀归一化、去重、关闭开关、未知事件忽略）。
 
 ## 验证与未验证（MVP 边界）
 
@@ -213,13 +216,13 @@ node --test tests/*.test.mjs
 
 **未验证 / 不包含**：
 
-- **未在运行中的 DSH profile 里安装/激活**，未验证 Plugin Manager 卡片、详情页、icon、locale 元数据与重启/HMR 行为（本包未提供 icon/locale）。
+- 已在临时 DSH profile 中用 `dsh plugin --profile verify add <tarball>` 安装并通过 `--dump-config` 确认插件行出现；**未在运行中的真实会话里调用工具/验证 Plugin Manager 卡片、详情页、icon、locale 元数据与重启/HMR 行为**（本包未提供 icon/locale）。
 - **未验证** 0.3.0-rc.2 之外的 `engines.dsh` 版本（`>=0.2.1-0 <0.4.0-0` 仅为声明范围，未逐一运行）。
 - **未验证** Windows / 网络文件系统上的锁与原子 rename 行为；未在 NFS 等共享盘上验证跨机互斥。
 - **SIEM 字段只是 ECS 对齐的扁平映射**，未对 Splunk / Elastic / Sentinel 等具体产品做摄入验证；`event.category` 等字段可能需要各产品侧映射。
 - **不是防篡改存储（tamper-proof）**：本地锚点可检测前缀/尾部删除与绕过服务的尾部追加，但能同时改写 `audit.jsonl` 与 `state.json` 的主机管理员可以伪造自洽链；无签名/HMAC、无外部 WORM/远程锚定、无转发器。
 - **不是 DLP**：脱敏为模式匹配的 best effort，未知密钥格式可能漏过；不加密静态数据、不设文件权限、不扫描环境变量/进程内存。
-- **没有自动采集**：不监听工具/策略/审批事件；本包只提供权威存储与工具，事件需由调用方显式 `append`（当前「唯一权威」是集成约定，而非自动拦截）。
+- **自动采集范围有限**：只监听 `permissionRules/decision`、`permissionRules/network`、`autoReview/verdict` 三类会话事件；不监听一般工具调用、审批、插件安装等事件。事件需由源插件实际写入（若源插件关闭审计，则无事件可采）；其它事件由调用方显式 `append`。
 - **无 CLI、无修复命令**：若在「追加行」与「写状态」之间崩溃，可能表现为 `head-mismatch`/`truncated-tail`，需人工核验；不提供自动 repair。
 - 单日志单路径；无多 profile 路由、分片、轮转归档、压缩、流式分页或性能基准；`export`/`tail` 读取整个日志文件。
 - 未验证跨插件子路径 import `dsh-audit-log/lib/audit.mjs` 在 DSH profile 中的解析；建议只用 `ctx.auditLog`。

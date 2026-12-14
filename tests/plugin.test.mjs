@@ -125,6 +125,7 @@ function mockContext() {
   const tools = new Map()
   const provided = new Map()
   const effects = []
+  const listeners = []
   const ctx = {
     tools: {
       register(tool) {
@@ -141,8 +142,15 @@ function mockContext() {
       effects.push({ label, cleanup })
       return () => { if (typeof cleanup === 'function') cleanup() }
     },
+    on(eventName, handler, options) {
+      listeners.push({ eventName, handler, options })
+      return () => {
+        const index = listeners.findIndex(listener => listener.handler === handler)
+        if (index >= 0) listeners.splice(index, 1)
+      }
+    },
   }
-  return { ctx, tools, provided, effects }
+  return { ctx, tools, provided, effects, listeners }
 }
 
 async function callTool(tool, args = {}, exec) {
@@ -197,7 +205,10 @@ test('apply provides ctx.auditLog, registers the four tools and cleans up', asyn
     assert.equal(typeof tool.output.render, 'function')
     assert.equal(typeof tool.execute, 'function')
   }
-  assert.equal(mock.effects.length, 1)
+  assert.equal(mock.effects.length, 2)
+  assert.equal(mock.listeners.length, 1)
+  assert.equal(mock.listeners[0].eventName, 'internal/dispatch')
+  assert.equal(mock.listeners[0].options?.global, true)
   assert.match(mock.effects[0].label, /dsh-audit-log/)
   mock.effects[0].cleanup()
   assert.equal(mock.tools.size, 0)

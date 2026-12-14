@@ -10,6 +10,7 @@
  * lib/audit.mjs; the service and tools are thin adapters over the same store.
  */
 import { createAuditLog, normalizeOptions, scrubString } from './lib/audit.mjs'
+import { createAuditIngestListener } from './lib/ingest.mjs'
 
 export const name = 'dsh-audit-log'
 export const inject = ['tools']
@@ -389,4 +390,10 @@ export function apply(ctx, config = {}) {
       }
     }
   }, 'dsh-audit-log: audit_log_* tools')
+  if (config?.autoIngest !== false && typeof ctx.on === 'function') {
+    ctx.effect(
+      () => ctx.on('internal/dispatch', createAuditIngestListener(auditLog), { global: true }),
+      'dsh-audit-log: session-event ingest',
+    )
+  }
 }
