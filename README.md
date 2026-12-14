@@ -1,0 +1,229 @@
+# dsh-audit-log
+
+DeepSeek Harness 的本地哈希链审计日志（**最小核 MVP 0.1.0**，host-only、纯 JS、无构建、无第三方依赖）。
+
+> **声明 / Disclaimer**：本项目是 PerryLink 社区插件，**与 DeepSeek 官方无关联（not affiliated with DeepSeek）**。DeepSeek、DeepSeek Harness 等名称归其各自权利人所有。许可证：Apache-2.0。
+
+`dsh-audit-log` 是审计事件的**完整性 / 保留 / SIEM 导出**权威：事件以 JSONL 追加落盘，每条记录通过 `sha256(prevHash + canonical payload)` 串成哈希链；提供 `ctx.auditLog` 服务给其他 Host 插件直接调用，同时向模型暴露 4 个工具：`audit_log_append`、`audit_log_verify`、`audit_log_export`、`audit_log_tail`。
+
+```text
+$DSH_HOME/audit-log/
+├── audit.jsonl              # 追加式事件日志（一行一条 JSON）
+├── audit.jsonl.state.json   # 本地锚点 anchor + 链头 head（检测前缀/尾部被删）
+└── audit.jsonl.lock         # 跨进程 append/prune 互斥锁
+```
+
+默认 `DSH_HOME` 取 `$DSH_HOME`，否则 `~/.dsh`（与 `dsh-install-ledger` 相同约定）。
+
+## 安装与启用（未在运行中的 DSH profile 实测）
+
+本包是标准 DSH bundle：
+
+- `package.json` 声明 `dsh.bundle.patch: ./cordis.patch.yml`；`cordis.patch.yml` 插入 id/name 为 `dsh-audit-log` 的 Host 行。
+- 通过 DSH 的插件安装入口（Plugin Manager / `install_bundle`）安装本目录或打包产物；具体 profile 激活流程以宿主版本为准。**本核未在运行中的 DSH profile 里执行安装/激活验证（未验证）**；本地已用 checkout 的 Cordis 4.2.0 运行时直接加载验证 `ctx.provide` / `inject` / `ctx.effect` 生命周期（见下「验证与未验证」）。
+- 无 Client/UI 入口、无 icon / `locale/*.json` 显示元数据：插件列表会回退到包名/描述/默认图标，显示效果**未验证**。
+- 无 `Config` schema 导出；配置在 `apply(ctx, config)` 内手动校验，非法值会使激活失败并抛错。
+
+## 配置
+
+`cordis.patch.yml` 默认值；所有字段可选：
+
+| 配置项 | 默认值 | 说明 |
+|---|---|---|
+| `path` | `$DSH_HOME/audit-log/audit.jsonl` | 日志绝对路径；建议显式给绝对路径。`state` 为 `<path>.state.json`，锁为 `<path>.lock` |
+| `maxEntries` | `10000` | 最多保留条数；`0` = 不限制；上限 `1,000,000`。超出时从最旧前缀裁剪 |
+| `retentionDays` | `0` | 按天保留；`0` = 关闭；上限 `36500`。`ts < now - days` 的最旧前缀被裁剪 |
+| `maxEvidenceBytes` | `16384` | 单条 `evidence` 序列化后上限（字节）；超出拒绝写入 |
+| `maxDetailBytes` | `65536` | 单条 `detail` 序列化后上限（字节）；超出拒绝写入 |
+| `exportLimit` | `1000` | `audit_log_export` 工具未显式传 `limit` 时的默认上限；`0` = 不限制；上限 `10000` |
+
+```yaml
+- insert:
+    - id: dsh-audit-log
+      name: dsh-audit-log
+      config:
+        maxEntries: 10000
+        retentionDays: 0
+        maxEvidenceBytes: 16384
+        maxDetailBytes: 65536
+        exportLimit: 1000
+```
+
+## 记录格式与哈希链
+
+```json
+{
+  "v": 1,
+  "id": "8f0c2c7e-...（uuid）",
+  "seq": 1,
+  "ts": "2026-12-14T10:00:00.000Z",
+  "type": "tool.call",
+  "actor": "agent",
+  "sessionId": "sess-42",
+  "tool": "read",
+  "target": "/tmp/x",
+  "outcome": "success",
+  "detailHash": "64 位小写 hex 或 null",
+  "evidence": { "ok": true },
+  "prev": null,
+  "hash": "sha256(prev + '\\n' + canonical(payload))"
+}
+```
+
+- `payload` = 除 `hash` 之外的**全部**字段（含 `prev`）；`canonical` 为递归按键排序的确定性 JSON。
+- `hash = sha256((prev ?? '') + '\n' + canonical(payload))`，`prev` 为上一记录 `hash`，创世记录为 `null`。
+- `seq` 从 1 递增；保留裁剪后继续从锚点 `seq + 1` 递增，不重置。
+- `detail` **从不落明文**：仅保存 `detailHash`。传 `detail` 时按 `sha256(canonical(scrubValue(detail)))` 计算；传 `detailHash`（64 hex）则校验格式并转小写；两者同时传必须一致。
+- `evidence` 可选，脱敏后落盘；无 `evidence` 时为 `null`。
+- `ts` 为宿主当前 UTC 时间（ISO 8601）。**服务与工具均不接受调用方回填时间**，避免审计时间被伪造；库级 `appendEvent(input, { now })` 仅供嵌入/测试使用。
+
+## 完整性验证（`verify`）
+
+`verify` 重算每条记录哈希，检查 `prev` / `seq` 链接、保留前缀锚点、尾部链头与状态快照，返回：
+
+- `ok` 与 `valid`：**均为链判决**（true = 通过）。检测到篡改是正常返回值（`ok:false` + `firstBad`），不抛异常；只有读取/选项异常才会在工具层返回 `{ ok:false, error }`。
+- `count`：失败点之前已通过验证的记录数；尾部/链头不一致时为已通过验证的总记录数。
+- `head` / `anchor`：`{ seq, hash }`（无则省略）。
+- `firstBad`：`{ index, line?, seq?, id?, reason, message? }`。`index` 为 0-based 记录下标；`-1` 表示状态文件级错误；`line` 为 1-based 文件行号。
+
+| `reason` | 含义 |
+|---|---|
+| `invalid-json` | 某行不是合法 JSON |
+| `invalid-record` | 记录不是对象、字段缺失/类型错误、版本不支持、哈希格式错误 |
+| `missing-anchor` | 状态文件缺失且首条记录不是创世记录（无法验证被保留的前缀） |
+| `prev-mismatch` | 与上一条记录的 `hash` 断开（调序、删中间行、改 `prev`、删首行） |
+| `seq-mismatch` | `seq` 不连续 |
+| `hash-mismatch` | 载荷被改，重算哈希与存储 `hash` 不符 |
+| `truncated-tail` | 状态快照 `head` 比日志更靠后（尾部被删） |
+| `head-mismatch` | 日志尾部与状态 `head` 不一致（含绕过服务直接把记录加到末尾） |
+| `state-invalid` | 状态文件损坏/字段非法（`index: -1`） |
+
+状态快照是**本地锚点**：保留裁剪后 `anchor` = 最后被裁记录；`head` = 最后保留记录。首条保留记录必须满足 `prev == anchor.hash` 且 `seq == anchor.seq + 1`。若状态文件丢失：创世日志仍可验证并可在下次 append 时重建状态，但**无法检测尾部截断**；已裁剪过的日志会报 `missing-anchor` 并拒绝继续写入（fail closed）。日志尾部与状态不一致时，append/prune 也会拒绝修改。
+
+## 保留策略
+
+- `maxEntries` / `retentionDays` 在每次 `append` 时执行；`ctx.auditLog.prune()` 或库函数 `pruneLog()` 可手动立即执行。
+- 只能从**最旧连续前缀**裁剪（中间删除会断链）。保留裁剪后写入新 `anchor`，链继续可验证。
+- 年龄裁剪依赖写入顺序（`ts` 预期单调）；若时钟回拨导致旧记录不在前缀内，不会被该次裁剪移除。
+- 允许裁空：`kept = []`、`head = null`，`anchor` 保留最后被裁记录；下次 append 从 `anchor.seq + 1`、`prev = anchor.hash` 续链。
+
+## 脱敏（best effort，不是 DLP）
+
+写入前对 `actor`/`sessionId`/`tool`/`target`/`outcome`/`type` 与 `evidence` 递归脱敏；`export` 与 `tail` 读取时再次脱敏（防御旧数据/外部编辑）。`detail` 只存哈希。
+
+- 敏感键名（规范化后精确或后缀匹配）：`authorization`、`cookie`、`token`、`accessToken`、`refreshToken`、`idToken`、`apiKey`、`X-Api-Key`、`secret`、`clientSecret`、`privateKey`、`accessKey`、`password`、`passwd`、`pwd`、`passphrase`、`credential(s)`、`pat` 等，值替换为 `[REDACTED]`。
+- 字符串模式：PEM 私钥块、`Bearer/Basic/Token <v>`、`Authorization`/`Cookie` 整段头值、`gh[pousr]_…`、`github_pat_…`、`sk-…`/`pk-…`/`rk-…`、`xox[baprs]-…`、`AKIA/ASIA…`、`AIza…`、`glpat-…`、`npm_…`、`hf_…`、JWT（`eyJ….….…`）、URL userinfo（`scheme://user:pass@host`）、JSON 引号键值（`"token": "…"`）、`key=value`/`key: value`（含 `token=`、`password=`、`api_key=`、`X-Amz-Signature=`、`sig=`、`key=` 等）。
+- 设计取舍：宁可过度脱敏（例如字符串中的 `key=value` 也会被替换），也不泄露已知形态密钥；`tokenCount`、`author`、`actor` 等非敏感名不受影响。
+- **限制**：无法识别自定义/未知格式密钥；不扫描环境变量；不做加密存储、访问控制或文件权限加固。调用方仍应避免传入密钥。
+
+## 模型可见工具
+
+| 工具 | 参数 | 返回 / 行为 |
+|---|---|---|
+| `audit_log_append` | `type`（必填）、`actor`、`sessionId`、`tool`、`target`、`outcome`、`detailHash`、`detail`（object）、`evidence`（object） | 追加事件，返回 `ok/id/seq/hash/prev?/ts/pruned`。`actor` 缺省：在 agent 会话内为 `"agent"`，否则 `"unknown"`；`sessionId` 缺省取 `exec.agent.session.id` |
+| `audit_log_verify` | 无 | 返回 `ok/valid/count/head?/anchor?/firstBad?`；`ok` 即链判决 |
+| `audit_log_export` | `format`（`jsonl`\|`json`）、`from`、`to`、`type`、`types`、`siem`、`limit` | 返回 `ok/format/count/total/truncated/siem/data`；`data` 即导出文本 |
+| `audit_log_tail` | `limit`（1–10000，默认 20） | 返回 `ok/count/total/events`（按时间正序，含最新 N 条） |
+
+`audit_log_export` 的 `from`/`to` 为 `ts` 的**闭区间**（ISO 8601 或 epoch ms）；`type`/`types` 精确匹配；`limit: 0` 表示不限制（默认 `exportLimit`）。`siem: true` 时每条记录展平为 ECS 风格字段：
+
+```json
+{
+  "@timestamp": "record.ts",
+  "event.kind": "event",
+  "event.category": ["audit"],
+  "event.action": "record.type",
+  "event.outcome": "record.outcome 或 unknown",
+  "event.id": "record.id",
+  "event.sequence": 1,
+  "user.name": "record.actor",
+  "session.id": "record.sessionId",
+  "tool.name": "record.tool",
+  "host.name": "os.hostname()",
+  "audit.schema": "dsh-audit-log/v1",
+  "audit.version": 1,
+  "audit.target": "record.target",
+  "audit.detail_hash": "record.detailHash",
+  "audit.evidence": { "...": "脱敏后 evidence" },
+  "audit.hash": "record.hash",
+  "audit.prev_hash": "record.prev",
+  "message": "type outcome actor=... tool=... target=..."
+}
+```
+
+## 如何被其他插件调用（`ctx.auditLog` 事件约定）
+
+其他 Host 插件声明注入 `auditLog` 即可（Cordis `inject` 约定；本地 Cordis 4.2.0 运行时已验证依赖插件能读到服务）：
+
+```js
+// 另一个 Host 插件
+export const inject = ['auditLog']
+
+export function apply(ctx) {
+  const result = ctx.auditLog.append({
+    type: 'policy.deny',          // 必填，建议点分命名，≤128 字符；开放集合，无枚举校验
+    actor: 'plugin:my-guard',     // 谁触发；≤256；缺省 'unknown'
+    sessionId: 'sess-...',        // 可选；≤256
+    tool: 'bash',                 // 可选；≤128
+    target: 'rm -rf /',           // 可选；≤2048（敏感串会被脱敏）
+    outcome: 'denied',            // 可选；≤128
+    detail: { rule: 'no-rm', cwd: '/w' }, // 可选；仅落 sha256，不落明文
+    evidence: { matched: 'rm -rf' },      // 可选；脱敏后落盘，≤maxEvidenceBytes
+  })
+  // result: { ...record, pruned }，含 id / seq / hash / prev / ts / type / ... / pruned
+}
+```
+
+- **事件类型约定（建议，不是枚举）**：`tool.call`、`tool.result`、`policy.allow`、`policy.deny`、`approval.request`、`approval.decision`、`plugin.install`、`plugin.remove`、`plugin.enable`、`config.change`、`session.start`、`session.end`、`auth.login`、`auth.failure`、`audit.verify`、`audit.export` 等。类型最多 128 字符，写入前做脱敏。
+- **唯一权威约定**：业务插件只调用 `ctx.auditLog.append(...)` 记录事件；哈希链、保留（`maxEntries`/`retentionDays`）、锚点、脱敏、导出由本插件统一负责，业务插件不要自行落盘或另算链。
+- **`detail` vs `detailHash`**：通常直接传 `detail`，由服务计算摘要并只存摘要；若调用方已有摘要，传 `detailHash`（64 位 hex，大小写不敏感，存小写）。两者同时传时，`detailHash` 必须等于 `hashDetail(detail)`（`hashDetail` 为库导出，定义见 `lib/audit.mjs`），否则抛错。`detail` 为任意 JSON 值（工具层限制为 object）。
+- **`evidence`**：工具层为 object；库/服务层接受任意 JSON 值；写入前脱敏并受 `maxEvidenceBytes` 限制，超出直接拒绝（不截断、不写半条记录）。
+- **`ctx.auditLog` 方法**（服务创建时固定 `path`，不能经服务改路径或回填时间）：
+
+| 成员 | 说明 |
+|---|---|
+| `path` | 只读，日志绝对路径 |
+| `maxEntries` / `retentionDays` | 只读，当前配置 |
+| `append(event)` | 追加事件，返回 `{ ...record, pruned }`；使用宿主当前时间 |
+| `verify()` | 返回 `{ ok, valid, count, head, anchor, firstBad }`；`ok`/`valid` 即链判决 |
+| `export(options?)` | `{ format, count, total, truncated, siem, data }`；选项同工具；**服务默认不设 limit（导出全部匹配项）**，与工具默认 `exportLimit` 不同 |
+| `tail(n \| { limit })` | 返回 `{ count, total, events }`（旧→新） |
+| `prune()` | 立即按当前配置执行保留裁剪，返回 `{ pruned, kept, anchor, head }` |
+
+库级 API 在 `lib/audit.mjs`（如 `appendEvent`、`verifyLog`、`exportEvents`、`tailEvents`、`pruneLog`、`hashDetail`、`canonical`、`scrubValue`），供嵌入与测试使用。`package.json` 导出 `dsh-audit-log/lib/audit.mjs`；**跨插件按子路径 import 本包在 profile 中的解析行为未验证**，常规集成请只依赖 `ctx.auditLog`。
+
+## 测试
+
+```sh
+npm test
+# 等价于
+node --test tests/*.test.mjs
+```
+
+覆盖：追加/链公式/校验；载荷篡改、调序、删中间/首/尾行、伪造尾部、非法 JSON、状态损坏、状态缺失与 `missing-anchor`；`detail` 不落明文与 `detailHash`；JSONL/JSON 导出、时间闭区间与类型过滤、`limit/truncated`、SIEM 字段；`maxEntries`、`retentionDays`、裁空后续链、`prune`、`applyRetention`；配置校验；常见 token 模式与对象敏感键脱敏、导出/读取再脱敏；服务 API 边界；跨进程并发 append；Cordis 插件注册/清理、工具输出 schema 与 DSH 工具 schema 子集一致性、manifest/patch/默认路径。
+
+## 验证与未验证（MVP 边界）
+
+本地已验证（2026-12-14，Node `v24.22.3`，DSH checkout `0.3.0-rc.2`）：
+
+- `node --test` 全绿；用 checkout 的 `packages/core/tools/lib/types/json-schema.js` 对 4 个工具的输出 schema 及代表性返回值做了 `assertSupportedJsonSchema` / `validateJsonSchemaValue` 校验。
+- 用 checkout 的 vendored Cordis 4.2.0 `Context` 实际挂载插件：`ctx.auditLog` 服务可读，4 个工具注册成功，`inject: ['auditLog']` 的依赖插件可读到服务，`fiber.dispose()` 后工具与服务均被清理。
+- 按 DSH 的 `semver.satisfies(runtimeVersion, range, { includePrerelease: true })` 实测：`engines.dsh: >=0.2.1-0 <0.4.0-0` 接受 `0.3.0-rc.2`，拒绝 `0.4.0-0`。
+- 同进程/跨进程并发 append 通过本地文件锁保持单一有效链。
+
+**未验证 / 不包含**：
+
+- **未在运行中的 DSH profile 里安装/激活**，未验证 Plugin Manager 卡片、详情页、icon、locale 元数据与重启/HMR 行为（本包未提供 icon/locale）。
+- **未验证** 0.3.0-rc.2 之外的 `engines.dsh` 版本（`>=0.2.1-0 <0.4.0-0` 仅为声明范围，未逐一运行）。
+- **未验证** Windows / 网络文件系统上的锁与原子 rename 行为；未在 NFS 等共享盘上验证跨机互斥。
+- **SIEM 字段只是 ECS 对齐的扁平映射**，未对 Splunk / Elastic / Sentinel 等具体产品做摄入验证；`event.category` 等字段可能需要各产品侧映射。
+- **不是防篡改存储（tamper-proof）**：本地锚点可检测前缀/尾部删除与绕过服务的尾部追加，但能同时改写 `audit.jsonl` 与 `state.json` 的主机管理员可以伪造自洽链；无签名/HMAC、无外部 WORM/远程锚定、无转发器。
+- **不是 DLP**：脱敏为模式匹配的 best effort，未知密钥格式可能漏过；不加密静态数据、不设文件权限、不扫描环境变量/进程内存。
+- **没有自动采集**：不监听工具/策略/审批事件；本包只提供权威存储与工具，事件需由调用方显式 `append`（当前「唯一权威」是集成约定，而非自动拦截）。
+- **无 CLI、无修复命令**：若在「追加行」与「写状态」之间崩溃，可能表现为 `head-mismatch`/`truncated-tail`，需人工核验；不提供自动 repair。
+- 单日志单路径；无多 profile 路由、分片、轮转归档、压缩、流式分页或性能基准；`export`/`tail` 读取整个日志文件。
+- 未验证跨插件子路径 import `dsh-audit-log/lib/audit.mjs` 在 DSH profile 中的解析；建议只用 `ctx.auditLog`。
+
+## License
+
+Apache-2.0（见 [LICENSE](LICENSE)）。本项目与 DeepSeek 官方无关联。
