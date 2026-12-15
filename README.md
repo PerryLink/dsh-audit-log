@@ -195,6 +195,13 @@ export function apply(ctx) {
 
 库级 API 在 `lib/audit.mjs`（如 `appendEvent`、`verifyLog`、`exportEvents`、`tailEvents`、`pruneLog`、`hashDetail`、`canonical`、`scrubValue`），供嵌入与测试使用。`package.json` 导出 `dsh-audit-log/lib/audit.mjs`；**跨插件按子路径 import 本包在 profile 中的解析行为未验证**，常规集成请只依赖 `ctx.auditLog`。
 
+## 与 dsh-observe（OTel）的关系
+
+- `dsh-observe` 从 `session/event` 生成 turn / step / 工具 / LLM span，默认在 span 上带 `metadata.sessionId`，负责延迟、token、成本与上下文压力等遥测。
+- `dsh-audit-log` 只记安全相关事件（permissionRules/decision、permissionRules/network、autoReview/verdict）并维护哈希链；记录含 `sessionId`、`ts`，`sourceSeq` / `sourceEventType` 在 `detail` 内。
+- 两者可以同时启用：它们各自独立监听 `session/event`（Cordis 广播），互不阻塞。关联建议用 `sessionId` + 时间（或 `sourceSeq`，当 span 有对应属性时）在 SIEM/OTel 后端 join；**审计日志是完整性权威，observe 是遥测导出，二者不互相替代**。
+- 本包不直接发 OTel；需要 OTel 时配置 `dsh-observe`，并把 audit-log 的 JSONL/SIEM 导出送到同一后端。
+
 ## 测试
 
 ```sh
