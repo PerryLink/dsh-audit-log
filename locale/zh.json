@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "审计日志",
+    "description": "DeepSeek Harness 本地哈希链审计日志：防篡改追加、校验、查看尾部、保留策略与 SIEM 友好导出。"
+  }
+}

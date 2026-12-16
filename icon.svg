@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="Audit log">
+  <rect x="7" y="5" width="22" height="26" rx="3" fill="#EAF0FB" stroke="#3F5FA8" stroke-width="1.8"/>
+  <path d="M12 11h12M12 16h12M12 21h7" fill="none" stroke="#3F5FA8" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M21.5 24.5l2 2 4.5-5" fill="none" stroke="#2F3B52" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M7 31h22" fill="none" stroke="#3F5FA8" stroke-width="1.8" stroke-linecap="round"/>
+</svg>

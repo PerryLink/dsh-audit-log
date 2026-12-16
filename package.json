@@ -1,20 +1,26 @@
 {
   "name": "dsh-audit-log",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local hash-chained audit log for DeepSeek Harness: tamper-evident append, verify, tail, retention and SIEM-friendly JSONL/JSON export.",
   "type": "module",
   "main": "./index.js",
   "exports": {
     ".": "./index.js",
     "./lib/audit.mjs": "./lib/audit.mjs",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
   },
   "files": [
     "index.js",
     "lib",
     "cordis.patch.yml",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "bin",
+    "locale",
+    "icon.svg",
+    "CHANGELOG.md"
   ],
   "dsh": {
     "manifestVersion": 1,
@@ -48,5 +54,8 @@
   "author": {
     "name": "PerryLink",
     "url": "https://github.com/PerryLink"
+  },
+  "bin": {
+    "dsh-audit-log": "./bin/dsh-audit-log.mjs"
   }
 }

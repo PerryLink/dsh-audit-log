@@ -1,6 +1,6 @@
 # dsh-audit-log
 
-DeepSeek Harness 的本地哈希链审计日志（**最小核 MVP 0.1.0**，host-only、纯 JS、无构建、无第三方依赖）。
+DeepSeek Harness 的本地哈希链审计日志（**0.2.0**，host-only、纯 JS、无构建、无第三方依赖）。
 
 > **声明 / Disclaimer**：本项目是 PerryLink 社区插件，**与 DeepSeek 官方无关联（not affiliated with DeepSeek）**。DeepSeek、DeepSeek Harness 等名称归其各自权利人所有。许可证：Apache-2.0。
 
@@ -15,13 +15,13 @@ $DSH_HOME/audit-log/
 
 默认 `DSH_HOME` 取 `$DSH_HOME`，否则 `~/.dsh`（与 `dsh-install-ledger` 相同约定）。
 
-## 安装与启用（未在运行中的 DSH profile 实测）
+## 安装与启用（临时 profile 已验证；真实会话工具调用未验证）
 
 本包是标准 DSH bundle：
 
 - `package.json` 声明 `dsh.bundle.patch: ./cordis.patch.yml`；`cordis.patch.yml` 插入 id/name 为 `dsh-audit-log` 的 Host 行。
 - 通过 DSH 的插件安装入口（Plugin Manager / `install_bundle`）安装本目录或打包产物；具体 profile 激活流程以宿主版本为准。**本核未在运行中的 DSH profile 里执行安装/激活验证（未验证）**；本地已用 checkout 的 Cordis 4.2.0 运行时直接加载验证 `ctx.provide` / `inject` / `ctx.effect` 生命周期（见下「验证与未验证」）。
-- 无 Client/UI 入口、无 icon / `locale/*.json` 显示元数据：插件列表会回退到包名/描述/默认图标，显示效果**未验证**。
+- 无 Client/UI 入口；提供 icon 与 `locale/*.json` 显示元数据（插件列表卡片）。真实 GUI 会话中的显示效果**未验证**。
 - 无 `Config` schema 导出；配置在 `apply(ctx, config)` 内手动校验，非法值会使激活失败并抛错。
 
 ## 配置
@@ -117,6 +117,17 @@ $DSH_HOME/audit-log/
 - 字符串模式：PEM 私钥块、`Bearer/Basic/Token <v>`、`Authorization`/`Cookie` 整段头值、`gh[pousr]_…`、`github_pat_…`、`sk-…`/`pk-…`/`rk-…`、`xox[baprs]-…`、`AKIA/ASIA…`、`AIza…`、`glpat-…`、`npm_…`、`hf_…`、JWT（`eyJ….….…`）、URL userinfo（`scheme://user:pass@host`）、JSON 引号键值（`"token": "…"`）、`key=value`/`key: value`（含 `token=`、`password=`、`api_key=`、`X-Amz-Signature=`、`sig=`、`key=` 等）。
 - 设计取舍：宁可过度脱敏（例如字符串中的 `key=value` 也会被替换），也不泄露已知形态密钥；`tokenCount`、`author`、`actor` 等非敏感名不受影响。
 - **限制**：无法识别自定义/未知格式密钥；不扫描环境变量；不做加密存储、访问控制或文件权限加固。调用方仍应避免传入密钥。
+
+## CLI（运维/CI）
+
+```sh
+node bin/dsh-audit-log.mjs verify --path /path/to/audit.jsonl
+node bin/dsh-audit-log.mjs export --path /path/to/audit.jsonl --format json --siem --limit 1000
+node bin/dsh-audit-log.mjs tail --path /path/to/audit.jsonl --limit 20
+node bin/dsh-audit-log.mjs prune --path /path/to/audit.jsonl --max-entries 10000 --retention-days 30
+```
+
+`verify` 在链有效时退出 0，无效时退出 1，适合放进定时任务/CI。`export` 默认把数据写到 stdout；`--out` 可写文件。路径缺省为 `$DSH_HOME/audit-log/audit.jsonl`（`--path`/`--home` 可覆盖）。
 
 ## 模型可见工具
 
@@ -230,7 +241,7 @@ node --test tests/*.test.mjs
 - **不是防篡改存储（tamper-proof）**：本地锚点可检测前缀/尾部删除与绕过服务的尾部追加，但能同时改写 `audit.jsonl` 与 `state.json` 的主机管理员可以伪造自洽链；无签名/HMAC、无外部 WORM/远程锚定、无转发器。
 - **不是 DLP**：脱敏为模式匹配的 best effort，未知密钥格式可能漏过；不加密静态数据、不设文件权限、不扫描环境变量/进程内存。
 - **自动采集范围有限**：只监听 `permissionRules/decision`、`permissionRules/network`、`autoReview/verdict` 三类会话事件；不监听一般工具调用、审批、插件安装等事件。事件需由源插件实际写入（若源插件关闭审计，则无事件可采）；其它事件由调用方显式 `append`。
-- **无 CLI、无修复命令**：若在「追加行」与「写状态」之间崩溃，可能表现为 `head-mismatch`/`truncated-tail`，需人工核验；不提供自动 repair。
+- **有操作 CLI、无自动修复**：`bin/dsh-audit-log.mjs` 支持 `verify`、`export`、`tail`、`prune`；若在「追加行」与「写状态」之间崩溃，可能表现为 `head-mismatch`/`truncated-tail`，仍需人工核验，不提供自动 repair。
 - 单日志单路径；无多 profile 路由、分片、轮转归档、压缩、流式分页或性能基准；`export`/`tail` 读取整个日志文件。
 - 未验证跨插件子路径 import `dsh-audit-log/lib/audit.mjs` 在 DSH profile 中的解析；建议只用 `ctx.auditLog`。
 
