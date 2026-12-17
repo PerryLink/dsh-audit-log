@@ -20,7 +20,7 @@ $DSH_HOME/audit-log/
 本包是标准 DSH bundle：
 
 - `package.json` 声明 `dsh.bundle.patch: ./cordis.patch.yml`；`cordis.patch.yml` 插入 id/name 为 `dsh-audit-log` 的 Host 行。
-- 通过 DSH 的插件安装入口（Plugin Manager / `install_bundle`）安装本目录或打包产物；具体 profile 激活流程以宿主版本为准。**本核未在运行中的 DSH profile 里执行安装/激活验证（未验证）**；本地已用 checkout 的 Cordis 4.2.0 运行时直接加载验证 `ctx.provide` / `inject` / `ctx.effect` 生命周期（见下「验证与未验证」）。
+- 通过 DSH 的插件安装入口（Plugin Manager / `install_bundle`）安装本目录或打包产物；具体 profile 激活流程以宿主版本为准。**已在临时 DSH profile 中用 `dsh plugin --profile verify add <tarball>` 安装并通过 `--dump-config` 确认插件行出现**；**未在运行中的真实会话里调用工具**；本地已用 checkout 的 Cordis 4.2.0 运行时直接加载验证 `ctx.provide` / `inject` / `ctx.effect` 生命周期（见下「验证与未验证」）。
 - 无 Client/UI 入口；提供 icon 与 `locale/*.json` 显示元数据（插件列表卡片）。真实 GUI 会话中的显示效果**未验证**。
 - 无 `Config` schema 导出；配置在 `apply(ctx, config)` 内手动校验，非法值会使激活失败并抛错。
 
@@ -225,17 +225,17 @@ node --test tests/*.test.mjs
 
 ## 验证与未验证（MVP 边界）
 
-本地已验证（2026-12-14，Node `v24.22.3`，DSH checkout `0.3.0-rc.2`）：
+本地已验证（2026-12-17，Node `v24.22.3`，DSH checkout `0.3.0-rc.3`）：
 
 - `node --test` 全绿；用 checkout 的 `packages/core/tools/lib/types/json-schema.js` 对 4 个工具的输出 schema 及代表性返回值做了 `assertSupportedJsonSchema` / `validateJsonSchemaValue` 校验。
 - 用 checkout 的 vendored Cordis 4.2.0 `Context` 实际挂载插件：`ctx.auditLog` 服务可读，4 个工具注册成功，`inject: ['auditLog']` 的依赖插件可读到服务，`fiber.dispose()` 后工具与服务均被清理。
-- 按 DSH 的 `semver.satisfies(runtimeVersion, range, { includePrerelease: true })` 实测：`engines.dsh: >=0.2.1-0 <0.4.0-0` 接受 `0.3.0-rc.2`，拒绝 `0.4.0-0`。
+- 按 DSH 的 `semver.satisfies(runtimeVersion, range, { includePrerelease: true })` 实测：`engines.dsh: >=0.2.1-0 <0.4.0-0` 接受 `0.3.0-rc.3`，拒绝 `0.4.0-0`。
 - 同进程/跨进程并发 append 通过本地文件锁保持单一有效链。
 
 **未验证 / 不包含**：
 
-- 已在临时 DSH profile 中用 `dsh plugin --profile verify add <tarball>` 安装并通过 `--dump-config` 确认插件行出现；**未在运行中的真实会话里调用工具/验证 Plugin Manager 卡片、详情页、icon、locale 元数据与重启/HMR 行为**（本包未提供 icon/locale）。
-- **未验证** 0.3.0-rc.2 之外的 `engines.dsh` 版本（`>=0.2.1-0 <0.4.0-0` 仅为声明范围，未逐一运行）。
+- **未在运行中的真实会话里调用工具/验证 Plugin Manager 卡片、详情页与重启/HMR 行为**；已提供 `icon.svg` 与 `locale/*.json`，但实际 GUI 显示未验证。
+- **未验证** `0.3.0-rc.3` 之外的 `engines.dsh` 版本（`>=0.2.1-0 <0.4.0-0` 仅为声明范围，未逐一运行）。
 - **未验证** Windows / 网络文件系统上的锁与原子 rename 行为；未在 NFS 等共享盘上验证跨机互斥。
 - **SIEM 字段只是 ECS 对齐的扁平映射**，未对 Splunk / Elastic / Sentinel 等具体产品做摄入验证；`event.category` 等字段可能需要各产品侧映射。
 - **不是防篡改存储（tamper-proof）**：本地锚点可检测前缀/尾部删除与绕过服务的尾部追加，但能同时改写 `audit.jsonl` 与 `state.json` 的主机管理员可以伪造自洽链；无签名/HMAC、无外部 WORM/远程锚定、无转发器。
