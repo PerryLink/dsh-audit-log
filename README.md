@@ -1,6 +1,6 @@
 # dsh-audit-log
 
-DeepSeek Harness 的本地哈希链审计日志（**0.3.0**，host-only、纯 JS、无构建、无第三方依赖）。
+DeepSeek Harness 的本地哈希链审计日志（**0.3.1**，host-only、纯 JS、无构建、无第三方依赖）。
 
 > **声明 / Disclaimer**：本项目是 PerryLink 社区插件，**与 DeepSeek 官方无关联（not affiliated with DeepSeek）**。DeepSeek、DeepSeek Harness 等名称归其各自权利人所有。许可证：Apache-2.0。
 
@@ -15,12 +15,14 @@ $DSH_HOME/audit-log/
 
 默认 `DSH_HOME` 取 `$DSH_HOME`，否则 `~/.dsh`（与 `dsh-install-ledger` 相同约定）。
 
+最近一次核验：DeepSeek Harness `dsh-v0.3.0-rc.4`（2026-12-18）。
+
 ## 安装与启用（临时 profile 已验证；真实会话工具调用未验证）
 
 本包是标准 DSH bundle：
 
 - `package.json` 声明 `dsh.bundle.patch: ./cordis.patch.yml`；`cordis.patch.yml` 插入 id/name 为 `dsh-audit-log` 的 Host 行。
-- 通过 DSH 的插件安装入口（Plugin Manager / `install_bundle`）安装本目录或打包产物；具体 profile 激活流程以宿主版本为准。**已在临时 DSH profile 中用 `dsh plugin --profile verify add <tarball>` 安装并通过 `--dump-config` 确认插件行出现**；**未在运行中的真实会话里调用工具**；本地已用 checkout 的 Cordis 4.2.0 运行时直接加载验证 `ctx.provide` / `inject` / `ctx.effect` 生命周期（见下「验证与未验证」）。
+- 通过 DSH 的插件安装入口（Plugin Manager / `install_bundle`）安装本目录或打包产物；具体 profile 激活流程以宿主版本为准。**已在临时 DSH profile 中用 `dsh plugin --profile verify add <tarball>` 安装并通过 `--dump-config` 确认插件行出现**；**未在运行中的真实会话里调用工具**；本地已用 checkout 的 Cordis 4.2.1 运行时直接加载验证 `ctx.provide` / `inject` / `ctx.effect` 生命周期（见下「验证与未验证」）。
 - 无 Client/UI 入口；提供 icon 与 `locale/*.json` 显示元数据（插件列表卡片）。真实 GUI 会话中的显示效果**未验证**。
 - 无 `Config` schema 导出；配置在 `apply(ctx, config)` 内手动校验，非法值会使激活失败并抛错。
 
@@ -216,7 +218,7 @@ node bin/dsh-audit-log.mjs prune --path /path/to/audit.jsonl --max-entries 10000
 
 ## 如何被其他插件调用（`ctx.auditLog` 事件约定）
 
-其他 Host 插件声明注入 `auditLog` 即可（Cordis `inject` 约定；本地 Cordis 4.2.0 运行时已验证依赖插件能读到服务）：
+其他 Host 插件声明注入 `auditLog` 即可（Cordis `inject` 约定；本地 Cordis 4.2.1 运行时已验证依赖插件能读到服务）：
 
 ```js
 // 另一个 Host 插件
@@ -275,19 +277,20 @@ node --test tests/*.test.mjs
 
 ## 验证与未验证（MVP 边界）
 
-本地已验证（Node `v24.22.3`，DSH checkout `0.3.0-rc.3`）：
+本地已验证（Node `v24.22.3`；2026-12-18 在 DSH `dsh-v0.3.0-rc.4`（semver）与 checkout（Cordis 4.2.1、JSON-Schema 校验器）上复核；较早条目保留当时日期与宿主版本）：
 
 - 2026-12-18：`node --test` 48/48 通过；其中 CUA 证据桥用 mock 的 `cua/operation-submit`（`finished` resolve/reject）、`user-questions/request` waterfall（审批通过/拒绝/取消/无应答者）与真实临时 audit JSONL 验证，覆盖输入文本/截图/自由文本不落盘。
 - 2026-12-18：用 checkout vendored Cordis 4.2.1 `Context` 直接验证 `cua/operation-submit` 的 `emit` 监听与 `user-questions/request` 的 `prepend` waterfall 观察器：审批回答对象原样返回、答案器只被调用一次、操作在 `finished` resolve 后落一条记录。**仅监听器级验证**；未在完整 DSH profile / 真实 CUA 会话中挂载。
+- 2026-12-18：用 DSH checkout（`dsh-v0.3.0-rc.4-258-g9e7a095561`，rc.4 之后）的 built `packages/core/tools/lib/types/json-schema.js` 对 4 个工具的 parameters/output schema 及代表性返回值做了 `assertSupportedJsonSchema` / `validateJsonSchemaValue` 校验，全部通过。
 - 2026-12-17：`node --test` 全绿；用 checkout 的 `packages/core/tools/lib/types/json-schema.js` 对 4 个工具的输出 schema 及代表性返回值做了 `assertSupportedJsonSchema` / `validateJsonSchemaValue` 校验。
-- 用 checkout 的 vendored Cordis 4.2.0 `Context` 实际挂载插件：`ctx.auditLog` 服务可读，4 个工具注册成功，`inject: ['auditLog']` 的依赖插件可读到服务，`fiber.dispose()` 后工具与服务均被清理。
-- 按 DSH 的 `semver.satisfies(runtimeVersion, range, { includePrerelease: true })` 实测：`engines.dsh: >=0.2.1-0 <0.4.0-0` 接受 `0.3.0-rc.3`，拒绝 `0.4.0-0`。
+- 2026-12-18：用 checkout 的 vendored Cordis 4.2.1 `Context` 实际挂载插件：`ctx.auditLog` 服务可读，4 个工具注册成功，`inject: ['auditLog']` 的依赖插件可读到服务，`fiber.dispose()` 后工具与服务均被清理。
+- 2026-12-18：按 DSH 的 `semver.satisfies(runtimeVersion, range, { includePrerelease: true })` 与 strict semver 实测：`engines.dsh: >=0.2.1-0 <0.4.0-0 || >=0.3.0-0 <0.4.0-0` 接受 `0.3.0-rc.4`（strict 与 includePrerelease 均通过）与 `0.3.0-rc.3`，拒绝 `0.4.0-0`。
 - 同进程/跨进程并发 append 通过本地文件锁保持单一有效链。
 
 **未验证 / 不包含**：
 
 - **未在运行中的真实会话里调用工具/验证 Plugin Manager 卡片、详情页与重启/HMR 行为**；已提供 `icon.svg` 与 `locale/*.json`，但实际 GUI 显示未验证。
-- **未验证** `0.3.0-rc.3` 之外的 `engines.dsh` 版本（`>=0.2.1-0 <0.4.0-0` 仅为声明范围，未逐一运行）。
+- **未验证** 真实 DSH profile / 真实 CUA 会话中的挂载；`0.3.0-rc.4` 之外的 `engines.dsh` 版本未逐一实跑（`>=0.2.1-0 <0.4.0-0 || >=0.3.0-0 <0.4.0-0` 为声明范围；semver 实测接受 `0.3.0-rc.4`、拒绝 `0.4.0-0`）。
 - **未验证** Windows / 网络文件系统上的锁与原子 rename 行为；未在 NFS 等共享盘上验证跨机互斥。
 - **SIEM 字段只是 ECS 对齐的扁平映射**，未对 Splunk / Elastic / Sentinel 等具体产品做摄入验证；`event.category` 等字段可能需要各产品侧映射。
 - **不是防篡改存储（tamper-proof）**：本地锚点可检测前缀/尾部删除与绕过服务的尾部追加，但能同时改写 `audit.jsonl` 与 `state.json` 的主机管理员可以伪造自洽链；无签名/HMAC、无外部 WORM/远程锚定、无转发器。

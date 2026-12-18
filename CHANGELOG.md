@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 — 2026-12-18
+
+- Compatibility: declare DeepSeek Harness `0.3.0-rc.4` support in `engines.dsh` (append `>=0.3.0-0 <0.4.0-0`; existing clause kept) and add the README verification stamp (`dsh-v0.3.0-rc.4` / 2026-12-18).
+- Docs: refresh the verification notes for Cordis 4.2.1 and the rc.4 semver / JSON-Schema / Cordis mount probes; CUA evidence statements remain accurate (no runtime change); rerun `node --test` 48/48 on 2026-12-18.
+
 ## 0.3.0 — 2026-12-18
 
 - Add CUA evidence ingest (default on, `cuaIngest: true`): observe
