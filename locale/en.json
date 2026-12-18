@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Audit log",
-    "description": "Local hash-chained audit log for DeepSeek Harness: tamper-evident append, verify, tail, retention and SIEM-friendly export."
+    "description": "Local hash-chained audit log for DeepSeek Harness: tamper-evident append, verify, tail, retention, CUA operation/approval evidence and SIEM-friendly export."
   }
 }

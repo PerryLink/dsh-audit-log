@@ -206,9 +206,12 @@ test('apply provides ctx.auditLog, registers the four tools and cleans up', asyn
     assert.equal(typeof tool.execute, 'function')
   }
   assert.equal(mock.effects.length, 2)
-  assert.equal(mock.listeners.length, 1)
-  assert.equal(mock.listeners[0].eventName, 'internal/dispatch')
-  assert.equal(mock.listeners[0].options?.global, true)
+  assert.deepEqual(mock.listeners.map(listener => listener.eventName).sort(), [
+    'cua/operation-submit',
+    'internal/dispatch',
+    'user-questions/request',
+  ])
+  assert.equal(mock.listeners.find(listener => listener.eventName === 'internal/dispatch').options?.global, true)
   assert.match(mock.effects[0].label, /dsh-audit-log/)
   mock.effects[0].cleanup()
   assert.equal(mock.tools.size, 0)
@@ -460,7 +463,7 @@ test('manifest, bundle patch and default path are coherent', async (t) => {
   const pkgUrl = new URL('../package.json', import.meta.url)
   const pkg = JSON.parse(await readFile(pkgUrl, 'utf8'))
   assert.equal(pkg.name, 'dsh-audit-log')
-  assert.equal(pkg.version, '0.2.0')
+  assert.equal(pkg.version, '0.3.0')
   assert.equal(pkg.license, 'Apache-2.0')
   assert.equal(pkg.type, 'module')
   assert.equal(pkg.main, './index.js')

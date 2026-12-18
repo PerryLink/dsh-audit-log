@@ -6,6 +6,7 @@
         # Log path defaults to $DSH_HOME/audit-log/audit.jsonl (DSH_HOME, else ~/.dsh).
         # Override with `path: /absolute/path/audit.jsonl` when a different store is required.
         autoIngest: true
+        cuaIngest: true
         maxEntries: 10000
         retentionDays: 0
         maxEvidenceBytes: 16384

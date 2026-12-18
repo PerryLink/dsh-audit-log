@@ -82,7 +82,11 @@ test('auto-ingests known session events, deduplicates by seq and verifies the ch
   const path = join(dir, 'audit', 'audit.jsonl')
   const mock = mockContext()
   apply(mock.ctx, { path, autoIngest: true })
-  assert.equal(mock.listeners.length, 1)
+  assert.deepEqual(mock.listeners.map(listener => listener.eventName).sort(), [
+    'cua/operation-submit',
+    'internal/dispatch',
+    'user-questions/request',
+  ])
   const handler = mock.listeners.find(listener => listener.eventName === 'internal/dispatch').handler
   const dispatch = (session, event) => handler(undefined, 'session/event', [session, event])
   dispatch({ id: 's1' }, {

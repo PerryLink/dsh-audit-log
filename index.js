@@ -11,6 +11,7 @@
  */
 import { createAuditLog, normalizeOptions, scrubString } from './lib/audit.mjs'
 import { createAuditIngestListener } from './lib/ingest.mjs'
+import { createCuaApprovalObserver, createCuaOperationListener } from './lib/cua.mjs'
 
 export const name = 'dsh-audit-log'
 export const inject = ['tools']
@@ -369,7 +370,7 @@ function makeTailTool(auditLog) {
 /**
  * Apply the dsh-audit-log bundle row.
  * @param {object} ctx Cordis host plugin context (requires `tools`)
- * @param {object} [config] row config: path?, maxEntries?, retentionDays?, maxEvidenceBytes?, maxDetailBytes?, exportLimit?
+ * @param {object} [config] row config: path?, autoIngest?, cuaIngest?, maxEntries?, retentionDays?, maxEvidenceBytes?, maxDetailBytes?, exportLimit?
  */
 export function apply(ctx, config = {}) {
   const settings = normalizeOptions(config)
@@ -392,8 +393,23 @@ export function apply(ctx, config = {}) {
   }, 'dsh-audit-log: audit_log_* tools')
   if (config?.autoIngest !== false && typeof ctx.on === 'function') {
     ctx.effect(
-      () => ctx.on('internal/dispatch', createAuditIngestListener(auditLog), { global: true }),
-      'dsh-audit-log: session-event ingest',
+      () => {
+        const disposers = [
+          ctx.on('internal/dispatch', createAuditIngestListener(auditLog), { global: true }),
+        ]
+        if (config?.cuaIngest !== false) {
+          // `cua/operation-submit` only carries operation metadata, never input text or screenshots.
+          disposers.push(ctx.on('cua/operation-submit', createCuaOperationListener(auditLog)))
+          // Pass-through waterfall observer; prepended so settled answers remain observable.
+          disposers.push(ctx.on('user-questions/request', createCuaApprovalObserver(auditLog), { prepend: true }))
+        }
+        return () => {
+          for (const dispose of disposers) {
+            if (typeof dispose === 'function') dispose()
+          }
+        }
+      },
+      'dsh-audit-log: session-event and CUA ingest',
     )
   }
 }

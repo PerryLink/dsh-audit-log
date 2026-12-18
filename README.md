@@ -1,10 +1,10 @@
 # dsh-audit-log
 
-DeepSeek Harness 的本地哈希链审计日志（**0.2.0**，host-only、纯 JS、无构建、无第三方依赖）。
+DeepSeek Harness 的本地哈希链审计日志（**0.3.0**，host-only、纯 JS、无构建、无第三方依赖）。
 
 > **声明 / Disclaimer**：本项目是 PerryLink 社区插件，**与 DeepSeek 官方无关联（not affiliated with DeepSeek）**。DeepSeek、DeepSeek Harness 等名称归其各自权利人所有。许可证：Apache-2.0。
 
-`dsh-audit-log` 是审计事件的**完整性 / 保留 / SIEM 导出**权威：事件以 JSONL 追加落盘，每条记录通过 `sha256(prevHash + canonical payload)` 串成哈希链；提供 `ctx.auditLog` 服务给其他 Host 插件直接调用，同时向模型暴露 4 个工具：`audit_log_append`、`audit_log_verify`、`audit_log_export`、`audit_log_tail`。挂载时（默认 `autoIngest: true`）还会监听宿主 `internal/dispatch` 的 `session/event`，自动记录 `permissionRules/decision`、`permissionRules/network` 与 `autoReview/verdict`（含 0.3.x 的 `plugin:` 前缀拼写）。
+`dsh-audit-log` 是审计事件的**完整性 / 保留 / SIEM 导出**权威：事件以 JSONL 追加落盘，每条记录通过 `sha256(prevHash + canonical payload)` 串成哈希链；提供 `ctx.auditLog` 服务给其他 Host 插件直接调用，同时向模型暴露 4 个工具：`audit_log_append`、`audit_log_verify`、`audit_log_export`、`audit_log_tail`。挂载时（默认 `autoIngest: true`）还会监听宿主 `internal/dispatch` 的 `session/event`，自动记录 `permissionRules/decision`、`permissionRules/network` 与 `autoReview/verdict`（含 0.3.x 的 `plugin:` 前缀拼写）。0.3.0 起默认 `cuaIngest: true`，额外记录 CUA 操作与（best effort 观察到的）CUA 应用授权/系统输入审批，详见「CUA 证据桥」。
 
 ```text
 $DSH_HOME/audit-log/
@@ -32,6 +32,7 @@ $DSH_HOME/audit-log/
 |---|---|---|
 | `path` | `$DSH_HOME/audit-log/audit.jsonl` | 日志绝对路径；建议显式给绝对路径。`state` 为 `<path>.state.json`，锁为 `<path>.lock` |
 | `autoIngest` | `true` | 挂载时自动记录 permission-rules / auto-review 的三类会话事件；`false` 关闭，仅保留工具/服务显式写入 |
+| `cuaIngest` | `true` | 在 `autoIngest` 开启时额外采集 CUA 操作/审批证据；`false` 只关闭 CUA 采集，不影响会话事件采集。`autoIngest: false` 会关闭全部自动采集 |
 | `maxEntries` | `10000` | 最多保留条数；`0` = 不限制；上限 `1,000,000`。超出时从最旧前缀裁剪 |
 | `retentionDays` | `0` | 按天保留；`0` = 关闭；上限 `36500`。`ts < now - days` 的最旧前缀被裁剪 |
 | `maxEvidenceBytes` | `16384` | 单条 `evidence` 序列化后上限（字节）；超出拒绝写入 |
@@ -44,12 +45,61 @@ $DSH_HOME/audit-log/
       name: dsh-audit-log
       config:
         autoIngest: true
+        cuaIngest: true
         maxEntries: 10000
         retentionDays: 0
         maxEvidenceBytes: 16384
         maxDetailBytes: 65536
         exportLimit: 1000
 ```
+
+## CUA 证据桥（0.3.0）
+
+DSH 0.3.0-rc.x 的 CUA 默认开启。宿主目前**没有**持久化的 CUA 审批事件，操作提交事件也不携带输入文本/截图；本插件只做**证据采集**，不是 CUA 控制面，不拦截、不否决、不改变 UI 或宿主行为。
+
+监听点（都只从宿主事件/中间件读取元数据）：
+
+1. `cua/operation-submit`（emit）：每个 native CUA 请求提交时触发，事件带 `sessionId`、`method`、`target?{appId,appName,windowId?}`、`useSystemInput?`、`finished`。插件在 `finished` settle 后追加一条 `cua.operation`，**不在提交路径上阻塞**。事件本身不含输入文本、粘贴内容、截图或剪贴板，插件也**不监听** `cua/operation-prepare`（该事件会带 `typeText`/`paste` 原文，并会改变宿主的 prepare 行为）。
+2. `user-questions/request`（waterfall）：CUA 的应用授权（question id `cua-app-access`，`intent.kind: "approval"`）和显式系统输入授权（`cua-system-input`）都经此询问人类。插件注册一个**只观察、始终调用 `next()`** 的中间件（`prepend: true`，在结果 settle 后追加），把 CUA 请求的 `cua.approval` 记录到证据链。非 CUA 请求原样 `next()`；CUA 请求的回答/异常原样返回/重抛。**不记录问题文本、detail、选项文案、自定义“Other”文本**；只记录本地生成的 `requestId`、结构化 intent（kind/questionId/subject/remember）与 outcome。
+
+记录形状：
+
+```json
+{
+  "type": "cua.operation",
+  "actor": "agent",
+  "sessionId": "sess-...",
+  "tool": "cua.typeText",
+  "target": "Editor@win-1",
+  "outcome": "settled",
+  "evidence": {
+    "method": "typeText",
+    "target": { "appId": "app-...", "appName": "Editor", "windowId": "win-1" },
+    "useSystemInput": false,
+    "finished": { "settled": true, "ok": true, "windowId": "win-1" }
+  }
+}
+```
+
+```json
+{
+  "type": "cua.approval",
+  "actor": "dsh-cua",
+  "sessionId": "sess-...",
+  "target": "1Password",
+  "outcome": "approved",
+  "evidence": {
+    "requestId": "<uuid>",
+    "intent": { "kind": "approval", "questionId": "cua-app-access", "subject": "1Password", "remember": true }
+  }
+}
+```
+
+- `cua.operation.outcome`：`settled`（`finished` 正常 resolve）或 `failed`（`finished` 非预期 reject；宿主契约称其永不 reject）。**宿主事件不报告 native 操作成功/失败/取消**，所以这里只声明「请求已 settle」，不伪造结果；如需操作成败，请与会话 JSONL 的 tool result 另行关联。
+- `cua.approval.outcome`：`approved` / `rejected` / `cancelled` / `timed_out` / `unavailable` / `error`；`requestId` 是插件本地生成的关联 id（宿主当前不提供持久 request id）。只在请求 settled 后写一条，**pending 中的请求不会落盘**；`actor` 表示观测来源（`dsh-cua`），不代表作答者身份（宿主也不记录作答者）。
+- `cua.approval.outcome` 记录的是 `user-questions` 上观察到的回答：回答之后调用方仍可能因取消/并发撤销而拒绝授予（例如 app consent 的 revision 校验），因此它**不保证授权最终落库或生效**；需要确认授权状态时以 CUA 的 app consent 列表/宿主存储为准。
+- 识别依据是宿主 question id + `intent.kind: "approval"`（模型可见的 `ask_user_question` 工具不能设置 `intent`）；这是观测元数据，不是来源密码学证明。CUA 首次使用提示（`cua-first-use`）不是授权决定，不记录。
+- 该中间件属于 `user-questions` 观察面：若请求在插件加载前完成、由不经过该 waterfall 的路径处理，或插件/宿主崩溃时仍在等待，则不会出现在证据链。它不是 veto，不能阻止或撤销授权。
 
 ## 记录格式与哈希链
 
@@ -189,7 +239,7 @@ export function apply(ctx) {
 
 - **事件类型约定（建议，不是枚举）**：`tool.call`、`tool.result`、`policy.allow`、`policy.deny`、`approval.request`、`approval.decision`、`plugin.install`、`plugin.remove`、`plugin.enable`、`config.change`、`session.start`、`session.end`、`auth.login`、`auth.failure`、`audit.verify`、`audit.export` 等。类型最多 128 字符，写入前做脱敏。
 - **唯一权威约定**：业务插件只调用 `ctx.auditLog.append(...)` 记录事件；哈希链、保留（`maxEntries`/`retentionDays`）、锚点、脱敏、导出由本插件统一负责，业务插件不要自行落盘或另算链。
-- **自动采集**：`autoIngest` 只映射三类已知会话事件——`permissionRules/decision` → `permission-rules.decision`、`permissionRules/network` → `permission-rules.network`、`autoReview/verdict` → `auto-review.verdict`；旧拼写与 0.3.x `plugin:` 拼写都会识别。未知事件、其它工具/审批事件不采集；按 `(sessionId, event.seq, eventType)` 在内存中去重，重启后不回填，重放事件可能再次写入；采集失败静默，不阻断宿主 dispatch。需要其它事件时仍由调用方显式 `append`。
+- **自动采集**：`autoIngest` 只映射三类已知会话事件——`permissionRules/decision` → `permission-rules.decision`、`permissionRules/network` → `permission-rules.network`、`autoReview/verdict` → `auto-review.verdict`；旧拼写与 0.3.x `plugin:` 拼写都会识别。未知事件、其它工具/审批事件不采集；按 `(sessionId, event.seq, eventType)` 在内存中去重，重启后不回填，重放事件可能再次写入；采集失败静默，不阻断宿主 dispatch。`cuaIngest`（默认 true）另采 `cua.operation` / `cua.approval`（见「CUA 证据桥」）。需要其它事件时仍由调用方显式 `append`。
 - **`detail` vs `detailHash`**：通常直接传 `detail`，由服务计算摘要并只存摘要；若调用方已有摘要，传 `detailHash`（64 位 hex，大小写不敏感，存小写）。两者同时传时，`detailHash` 必须等于 `hashDetail(detail)`（`hashDetail` 为库导出，定义见 `lib/audit.mjs`），否则抛错。`detail` 为任意 JSON 值（工具层限制为 object）。
 - **`evidence`**：工具层为 object；库/服务层接受任意 JSON 值；写入前脱敏并受 `maxEvidenceBytes` 限制，超出直接拒绝（不截断、不写半条记录）。
 - **`ctx.auditLog` 方法**（服务创建时固定 `path`，不能经服务改路径或回填时间）：
@@ -221,13 +271,15 @@ npm test
 node --test tests/*.test.mjs
 ```
 
-覆盖：追加/链公式/校验；载荷篡改、调序、删中间/首/尾行、伪造尾部、非法 JSON、状态损坏、状态缺失与 `missing-anchor`；`detail` 不落明文与 `detailHash`；JSONL/JSON 导出、时间闭区间与类型过滤、`limit/truncated`、SIEM 字段；`maxEntries`、`retentionDays`、裁空后续链、`prune`、`applyRetention`；配置校验；常见 token 模式与对象敏感键脱敏、导出/读取再脱敏；服务 API 边界；跨进程并发 append；Cordis 插件注册/清理、工具输出 schema 与 DSH 工具 schema 子集一致性、manifest/patch/默认路径；自动采集（三类事件映射、plugin 前缀归一化、去重、关闭开关、未知事件忽略）。
+覆盖：追加/链公式/校验；载荷篡改、调序、删中间/首/尾行、伪造尾部、非法 JSON、状态损坏、状态缺失与 `missing-anchor`；`detail` 不落明文与 `detailHash`；JSONL/JSON 导出、时间闭区间与类型过滤、`limit/truncated`、SIEM 字段；`maxEntries`、`retentionDays`、裁空后续链、`prune`、`applyRetention`；配置校验；常见 token 模式与对象敏感键脱敏、导出/读取再脱敏；服务 API 边界；跨进程并发 append；Cordis 插件注册/清理、工具输出 schema 与 DSH 工具 schema 子集一致性、manifest/patch/默认路径；自动采集（三类事件映射、plugin 前缀归一化、去重、关闭开关、未知事件忽略）；CUA 证据桥（operation resolve/reject、`finished` 未 settle 不写、无输入文本/截图、审批 pass-through/结果分类/错误重抛、`cuaIngest: false`、`autoIngest: false`）。
 
 ## 验证与未验证（MVP 边界）
 
-本地已验证（2026-12-17，Node `v24.22.3`，DSH checkout `0.3.0-rc.3`）：
+本地已验证（Node `v24.22.3`，DSH checkout `0.3.0-rc.3`）：
 
-- `node --test` 全绿；用 checkout 的 `packages/core/tools/lib/types/json-schema.js` 对 4 个工具的输出 schema 及代表性返回值做了 `assertSupportedJsonSchema` / `validateJsonSchemaValue` 校验。
+- 2026-12-18：`node --test` 48/48 通过；其中 CUA 证据桥用 mock 的 `cua/operation-submit`（`finished` resolve/reject）、`user-questions/request` waterfall（审批通过/拒绝/取消/无应答者）与真实临时 audit JSONL 验证，覆盖输入文本/截图/自由文本不落盘。
+- 2026-12-18：用 checkout vendored Cordis 4.2.1 `Context` 直接验证 `cua/operation-submit` 的 `emit` 监听与 `user-questions/request` 的 `prepend` waterfall 观察器：审批回答对象原样返回、答案器只被调用一次、操作在 `finished` resolve 后落一条记录。**仅监听器级验证**；未在完整 DSH profile / 真实 CUA 会话中挂载。
+- 2026-12-17：`node --test` 全绿；用 checkout 的 `packages/core/tools/lib/types/json-schema.js` 对 4 个工具的输出 schema 及代表性返回值做了 `assertSupportedJsonSchema` / `validateJsonSchemaValue` 校验。
 - 用 checkout 的 vendored Cordis 4.2.0 `Context` 实际挂载插件：`ctx.auditLog` 服务可读，4 个工具注册成功，`inject: ['auditLog']` 的依赖插件可读到服务，`fiber.dispose()` 后工具与服务均被清理。
 - 按 DSH 的 `semver.satisfies(runtimeVersion, range, { includePrerelease: true })` 实测：`engines.dsh: >=0.2.1-0 <0.4.0-0` 接受 `0.3.0-rc.3`，拒绝 `0.4.0-0`。
 - 同进程/跨进程并发 append 通过本地文件锁保持单一有效链。
@@ -241,6 +293,7 @@ node --test tests/*.test.mjs
 - **不是防篡改存储（tamper-proof）**：本地锚点可检测前缀/尾部删除与绕过服务的尾部追加，但能同时改写 `audit.jsonl` 与 `state.json` 的主机管理员可以伪造自洽链；无签名/HMAC、无外部 WORM/远程锚定、无转发器。
 - **不是 DLP**：脱敏为模式匹配的 best effort，未知密钥格式可能漏过；不加密静态数据、不设文件权限、不扫描环境变量/进程内存。
 - **自动采集范围有限**：只监听 `permissionRules/decision`、`permissionRules/network`、`autoReview/verdict` 三类会话事件；不监听一般工具调用、审批、插件安装等事件。事件需由源插件实际写入（若源插件关闭审计，则无事件可采）；其它事件由调用方显式 `append`。
+- **CUA 证据不是完整 CUA 审批链**：宿主目前不产生持久 approval 事件；`cua.approval` 是对 `user-questions/request` waterfall 的 best-effort 观察，未覆盖插件加载前/不经过该 waterfall/崩溃时 pending 的请求，也不是 veto 或授权控制面。`cua.operation.outcome` 只能是 `settled`/`failed`，不能区分 native 成功/失败/取消；不记录输入文本、截图、剪贴板、密钥或粘贴内容。真实 macOS/Windows CUA 会话上的观测未验证。
 - **有操作 CLI、无自动修复**：`bin/dsh-audit-log.mjs` 支持 `verify`、`export`、`tail`、`prune`；若在「追加行」与「写状态」之间崩溃，可能表现为 `head-mismatch`/`truncated-tail`，仍需人工核验，不提供自动 repair。
 - 单日志单路径；无多 profile 路由、分片、轮转归档、压缩、流式分页或性能基准；`export`/`tail` 读取整个日志文件。
 - 未验证跨插件子路径 import `dsh-audit-log/lib/audit.mjs` 在 DSH profile 中的解析；建议只用 `ctx.auditLog`。

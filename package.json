@@ -1,7 +1,7 @@
 {
   "name": "dsh-audit-log",
-  "version": "0.2.0",
-  "description": "Local hash-chained audit log for DeepSeek Harness: tamper-evident append, verify, tail, retention and SIEM-friendly JSONL/JSON export.",
+  "version": "0.3.0",
+  "description": "Local hash-chained audit log for DeepSeek Harness: tamper-evident append, verify, tail, retention, CUA operation/approval evidence, and SIEM-friendly JSONL/JSON export.",
   "type": "module",
   "main": "./index.js",
   "exports": {
