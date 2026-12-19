@@ -23,6 +23,13 @@ have **no npm provenance attestation**. GitHub tags and Releases for the same
 versions already existed (v0.3.1, v0.2.1, v0.2.0); the documentation and tests
 in this document are on `main` after those tags.
 
+The first publish of each brand-new package name also exposed npm's public
+`0.0.0-stage` placeholder briefly (`Temporary package placeholder for staged
+publishing`). The real versions appeared after registry processing (about
+1–2 minutes later) and `dist-tags.latest` now resolves to 0.3.1 / 0.2.1 / 0.2.0.
+`npm stage list` showed no remaining staged entries after the versions became
+public.
+
 ## Event flow
 
 ```text
