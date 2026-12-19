@@ -4,6 +4,8 @@
 
 - Compatibility: declare DeepSeek Harness `0.3.0-rc.4` support in `engines.dsh` (append `>=0.3.0-0 <0.4.0-0`; existing clause kept) and add the README verification stamp (`dsh-v0.3.0-rc.4` / 2026-12-18).
 - Docs: refresh the verification notes for Cordis 4.2.1 and the rc.4 semver / JSON-Schema / Cordis mount probes; CUA evidence statements remain accurate (no runtime change); rerun `node --test` 48/48 on 2026-12-18.
+- Docs (2026-12-19): add `README-en.md` and `docs/TRUST-SUITE.md`; document the Trust Suite event contract, npm publication, security / permissions / telemetry scope, and non-affiliation.
+- Release (2026-12-19): first npm publication of `dsh-audit-log@0.3.1` (manual maintainer npm token; no npm provenance attestation). Add the `tests/trust-suite.test.mjs` simulated-dispatch closure test; suite 49/49.
 
 ## 0.3.0 — 2026-12-18
 

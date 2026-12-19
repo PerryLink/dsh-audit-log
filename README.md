@@ -4,6 +4,8 @@ DeepSeek Harness 的本地哈希链审计日志（**0.3.1**，host-only、纯 JS
 
 > **声明 / Disclaimer**：本项目是 PerryLink 社区插件，**与 DeepSeek 官方无关联（not affiliated with DeepSeek）**。DeepSeek、DeepSeek Harness 等名称归其各自权利人所有。许可证：Apache-2.0。
 
+> **npm（2026-12-19）**：`dsh-audit-log@0.3.1` 已在 npm 首次发布（维护者 npm token 上传，无 npm provenance）；安装：`dsh plugin --profile web add dsh-audit-log`。GitHub / 本地安装仍可用。English: [README-en.md](README-en.md)。
+
 `dsh-audit-log` 是审计事件的**完整性 / 保留 / SIEM 导出**权威：事件以 JSONL 追加落盘，每条记录通过 `sha256(prevHash + canonical payload)` 串成哈希链；提供 `ctx.auditLog` 服务给其他 Host 插件直接调用，同时向模型暴露 4 个工具：`audit_log_append`、`audit_log_verify`、`audit_log_export`、`audit_log_tail`。挂载时（默认 `autoIngest: true`）还会监听宿主 `internal/dispatch` 的 `session/event`，自动记录 `permissionRules/decision`、`permissionRules/network` 与 `autoReview/verdict`（含 0.3.x 的 `plugin:` 前缀拼写）。0.3.0 起默认 `cuaIngest: true`，额外记录 CUA 操作与（best effort 观察到的）CUA 应用授权/系统输入审批，详见「CUA 证据桥」。
 
 ```text
@@ -15,16 +17,40 @@ $DSH_HOME/audit-log/
 
 默认 `DSH_HOME` 取 `$DSH_HOME`，否则 `~/.dsh`（与 `dsh-install-ledger` 相同约定）。
 
-最近一次核验：DeepSeek Harness `dsh-v0.3.0-rc.4`（2026-12-18）。
+最近一次核验：DeepSeek Harness `dsh-v0.3.0-rc.4`（2026-12-18；2026-12-19 复测，Node `v24.22.3`）。Trust Suite 的共享事件契约见 [docs/TRUST-SUITE.md](docs/TRUST-SUITE.md)。
 
 ## 安装与启用（临时 profile 已验证；真实会话工具调用未验证）
 
 本包是标准 DSH bundle：
 
+```sh
+# npm（2026-12-19 首次发布）
+dsh plugin --profile web add dsh-audit-log
+
+# GitHub 渠道
+dsh plugin --profile web add github:PerryLink/dsh-audit-log
+
+# 本地 checkout 或打包 tarball
+dsh plugin --profile web add /path/to/dsh-audit-log
+```
+
+`web` 只是示例 profile 名，请传实际使用的 profile。
+
 - `package.json` 声明 `dsh.bundle.patch: ./cordis.patch.yml`；`cordis.patch.yml` 插入 id/name 为 `dsh-audit-log` 的 Host 行。
 - 通过 DSH 的插件安装入口（Plugin Manager / `install_bundle`）安装本目录或打包产物；具体 profile 激活流程以宿主版本为准。**已在临时 DSH profile 中用 `dsh plugin --profile verify add <tarball>` 安装并通过 `--dump-config` 确认插件行出现**；**未在运行中的真实会话里调用工具**；本地已用 checkout 的 Cordis 4.2.1 运行时直接加载验证 `ctx.provide` / `inject` / `ctx.effect` 生命周期（见下「验证与未验证」）。
 - 无 Client/UI 入口；提供 icon 与 `locale/*.json` 显示元数据（插件列表卡片）。真实 GUI 会话中的显示效果**未验证**。
 - 无 `Config` schema 导出；配置在 `apply(ctx, config)` 内手动校验，非法值会使激活失败并抛错。
+
+## Trust Suite（安全治理闭环）
+
+`dsh-audit-log` 是 PerryLink **Trust Suite** 的审计权威。同一体系的其他独立、非官方插件：
+
+- [dsh-permission-rules](https://github.com/PerryLink/dsh-permission-rules)：规则 allow / deny / ask 与网络策略。
+- [dsh-auto-review](https://github.com/PerryLink/dsh-auto-review)：执行前的第二模型审查。
+- [dsh-review-inbox](https://github.com/PerryLink/dsh-review-inbox)：人类例外队列（审查回退与 permission `ask`）。
+- [dsh-review-lenses](https://github.com/PerryLink/dsh-review-lenses)：Session review view 的 ForgeLens 过滤器（UI 侧，不在事件链中）。
+
+统一流程、事件契约、配置、命令、已验证/未验证分层与限制见 [docs/TRUST-SUITE.md](docs/TRUST-SUITE.md)。要点：permission-rules 与 auto-review 写只日志会话事件；audit-log 与 review-inbox 各自独立订阅同一 `session/event`（audit-log 记录全部映射事件，review-inbox 只入队人类例外）；CUA 证据只由 audit-log 采集；三个包不共享存储、不互相 import。
 
 ## 配置
 
@@ -273,12 +299,22 @@ npm test
 node --test tests/*.test.mjs
 ```
 
-覆盖：追加/链公式/校验；载荷篡改、调序、删中间/首/尾行、伪造尾部、非法 JSON、状态损坏、状态缺失与 `missing-anchor`；`detail` 不落明文与 `detailHash`；JSONL/JSON 导出、时间闭区间与类型过滤、`limit/truncated`、SIEM 字段；`maxEntries`、`retentionDays`、裁空后续链、`prune`、`applyRetention`；配置校验；常见 token 模式与对象敏感键脱敏、导出/读取再脱敏；服务 API 边界；跨进程并发 append；Cordis 插件注册/清理、工具输出 schema 与 DSH 工具 schema 子集一致性、manifest/patch/默认路径；自动采集（三类事件映射、plugin 前缀归一化、去重、关闭开关、未知事件忽略）；CUA 证据桥（operation resolve/reject、`finished` 未 settle 不写、无输入文本/截图、审批 pass-through/结果分类/错误重抛、`cuaIngest: false`、`autoIngest: false`）。
+覆盖：追加/链公式/校验；载荷篡改、调序、删中间/首/尾行、伪造尾部、非法 JSON、状态损坏、状态缺失与 `missing-anchor`；`detail` 不落明文与 `detailHash`；JSONL/JSON 导出、时间闭区间与类型过滤、`limit/truncated`、SIEM 字段；`maxEntries`、`retentionDays`、裁空后续链、`prune`、`applyRetention`；配置校验；常见 token 模式与对象敏感键脱敏、导出/读取再脱敏；服务 API 边界；跨进程并发 append；Cordis 插件注册/清理、工具输出 schema 与 DSH 工具 schema 子集一致性、manifest/patch/默认路径；自动采集（三类事件映射、plugin 前缀归一化、去重、关闭开关、未知事件忽略）；CUA 证据桥（operation resolve/reject、`finished` 未 settle 不写、无输入文本/截图、审批 pass-through/结果分类/错误重抛、`cuaIngest: false`、`autoIngest: false`）；Trust Suite 闭环（`tests/trust-suite.test.mjs`：同一 dispatch 上模拟 0.3.x `plugin:` 前缀的 permission-rules / auto-review 事件，验证哈希链入账与链校验）。
+
+## 安全、权限与遥测
+
+- **权限**：host-only Cordis 插件。注入 `tools` 服务、注册 4 个工具，可选监听 `internal/dispatch`、`cua/operation-submit`、`user-questions/request`，并提供 `ctx.auditLog`。无 Client/UI 代码、无网络处理器。
+- **数据访问**：只读写配置的审计文件及其 `.state.json` / `.lock`（默认 `$DSH_HOME/audit-log/` 下）。不扫描其它文件、环境变量、进程或截图；CUA 证据只读取事件元数据。
+- **网络与遥测**：无网络请求、无出站遥测、无分析、无远程调用。只有运维者主动运行导出/CLI 或复制 JSONL 时数据才离开本机。
+- **密钥**：写入与读取时做 best effort 脱敏；未知、编码或拆分形态的密钥可能漏过。不要把密钥写入日志。
+- **非官方 / 非认证**：PerryLink 独立社区插件，未经 DeepSeek 审计、认证或背书。
+- **限制**：不是 tamper-proof 存储（能同时改写日志与状态的主机管理员可伪造自洽链），不是 DLP，单文件，无签名/HMAC、无 WORM/远程锚定、无转发器。
 
 ## 验证与未验证（MVP 边界）
 
 本地已验证（Node `v24.22.3`；2026-12-18 在 DSH `dsh-v0.3.0-rc.4`（semver）与 checkout（Cordis 4.2.1、JSON-Schema 校验器）上复核；较早条目保留当时日期与宿主版本）：
 
+- 2026-12-19：`node --test` 49/49 通过（含新增 `tests/trust-suite.test.mjs`）；用**打包 tarball** 在临时 DSH profile 中 `dsh plugin --profile <temp> add <tarball>` 安装并确认插件行出现；`npm pack` 内容核对（含 `README-en.md` 与 `docs/TRUST-SUITE.md`）；首次发布 npm `0.3.1`（无 provenance，见上）。同一 verify profile 中对已安装 tarball 的 audit-log + review-inbox 做一次共享事件模拟：audit 3 条记录且链有效，inbox 2 条人类例外入队（模拟 dispatch，不是真实 GUI 会话）。
 - 2026-12-18：`node --test` 48/48 通过；其中 CUA 证据桥用 mock 的 `cua/operation-submit`（`finished` resolve/reject）、`user-questions/request` waterfall（审批通过/拒绝/取消/无应答者）与真实临时 audit JSONL 验证，覆盖输入文本/截图/自由文本不落盘。
 - 2026-12-18：用 checkout vendored Cordis 4.2.1 `Context` 直接验证 `cua/operation-submit` 的 `emit` 监听与 `user-questions/request` 的 `prepend` waterfall 观察器：审批回答对象原样返回、答案器只被调用一次、操作在 `finished` resolve 后落一条记录。**仅监听器级验证**；未在完整 DSH profile / 真实 CUA 会话中挂载。
 - 2026-12-18：用 DSH checkout（`dsh-v0.3.0-rc.4-258-g9e7a095561`，rc.4 之后）的 built `packages/core/tools/lib/types/json-schema.js` 对 4 个工具的 parameters/output schema 及代表性返回值做了 `assertSupportedJsonSchema` / `validateJsonSchemaValue` 校验，全部通过。
