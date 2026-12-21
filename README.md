@@ -1,10 +1,10 @@
 # dsh-audit-log
 
-DeepSeek Harness 的本地哈希链审计日志（**0.3.1**，host-only、纯 JS、无构建、无第三方依赖）。
+DeepSeek Harness 的本地哈希链审计日志（**0.3.2**，host-only、纯 JS、无构建、无第三方依赖）。
 
 > **声明 / Disclaimer**：本项目是 PerryLink 社区插件，**与 DeepSeek 官方无关联（not affiliated with DeepSeek）**。DeepSeek、DeepSeek Harness 等名称归其各自权利人所有。许可证：Apache-2.0。
 
-> **npm（2026-12-19）**：`dsh-audit-log@0.3.1` 已在 npm 首次发布（维护者 npm token 上传，无 npm provenance）；安装：`dsh plugin --profile web add dsh-audit-log`。GitHub / 本地安装仍可用。English: [README-en.md](README-en.md)。
+> **npm（2026-12-19）**：`dsh-audit-log@0.3.2` 已在 npm 首次发布（维护者 npm token 上传，无 npm provenance）；安装：`dsh plugin --profile web add dsh-audit-log`。GitHub / 本地安装仍可用。English: [README-en.md](README-en.md)。
 
 `dsh-audit-log` 是审计事件的**完整性 / 保留 / SIEM 导出**权威：事件以 JSONL 追加落盘，每条记录通过 `sha256(prevHash + canonical payload)` 串成哈希链；提供 `ctx.auditLog` 服务给其他 Host 插件直接调用，同时向模型暴露 4 个工具：`audit_log_append`、`audit_log_verify`、`audit_log_export`、`audit_log_tail`。挂载时（默认 `autoIngest: true`）还会监听宿主 `internal/dispatch` 的 `session/event`，自动记录 `permissionRules/decision`、`permissionRules/network` 与 `autoReview/verdict`（含 0.3.x 的 `plugin:` 前缀拼写）。0.3.0 起默认 `cuaIngest: true`，额外记录 CUA 操作与（best effort 观察到的）CUA 应用授权/系统输入审批，详见「CUA 证据桥」。
 
@@ -323,7 +323,7 @@ node --test tests/*.test.mjs
 
 本地已验证（Node `v24.22.3`；2026-12-18 在 DSH `dsh-v0.3.0-rc.4`（semver）与 checkout（Cordis 4.2.1、JSON-Schema 校验器）上复核；较早条目保留当时日期与宿主版本）：
 
-- 2026-12-19：`node --test` 49/49 通过（含新增 `tests/trust-suite.test.mjs`）；用**打包 tarball** 在临时 DSH profile 中 `dsh plugin --profile <temp> add <tarball>` 安装并确认插件行出现；`npm pack` 内容核对（含 `README-en.md` 与 `docs/TRUST-SUITE.md`）；首次发布 npm `0.3.1`（无 provenance，见上）。同一 verify profile 中对已安装 tarball 的 audit-log + review-inbox 做一次共享事件模拟：audit 3 条记录且链有效，inbox 2 条人类例外入队（模拟 dispatch，不是真实 GUI 会话）。
+- 2026-12-19：`node --test` 49/49 通过（含新增 `tests/trust-suite.test.mjs`）；用**打包 tarball** 在临时 DSH profile 中 `dsh plugin --profile <temp> add <tarball>` 安装并确认插件行出现；`npm pack` 内容核对（含 `README-en.md` 与 `docs/TRUST-SUITE.md`）；首次发布 npm `0.3.2`（无 provenance，见上）。同一 verify profile 中对已安装 tarball 的 audit-log + review-inbox 做一次共享事件模拟：audit 3 条记录且链有效，inbox 2 条人类例外入队（模拟 dispatch，不是真实 GUI 会话）。
 - 2026-12-18：`node --test` 48/48 通过；其中 CUA 证据桥用 mock 的 `cua/operation-submit`（`finished` resolve/reject）、`user-questions/request` waterfall（审批通过/拒绝/取消/无应答者）与真实临时 audit JSONL 验证，覆盖输入文本/截图/自由文本不落盘。
 - 2026-12-18：用 checkout vendored Cordis 4.2.1 `Context` 直接验证 `cua/operation-submit` 的 `emit` 监听与 `user-questions/request` 的 `prepend` waterfall 观察器：审批回答对象原样返回、答案器只被调用一次、操作在 `finished` resolve 后落一条记录。**仅监听器级验证**；未在完整 DSH profile / 真实 CUA 会话中挂载。
 - 2026-12-18：用 DSH checkout（`dsh-v0.3.0-rc.4-258-g9e7a095561`，rc.4 之后）的 built `packages/core/tools/lib/types/json-schema.js` 对 4 个工具的 parameters/output schema 及代表性返回值做了 `assertSupportedJsonSchema` / `validateJsonSchemaValue` 校验，全部通过。

@@ -1,6 +1,6 @@
 # dsh-audit-log
 
-A local hash-chained audit log for DeepSeek Harness (**0.3.1**; host-only, pure
+A local hash-chained audit log for DeepSeek Harness (**0.3.2**; host-only, pure
 JavaScript, no build step, no third-party dependencies).
 
 > **Disclaimer**: This is an independent community plugin by PerryLink and is
@@ -10,7 +10,7 @@ JavaScript, no build step, no third-party dependencies).
 >
 > 中文说明：[README.md](README.md).
 
-> **npm status (2026-12-19):** `dsh-audit-log@0.3.1` is published on npm as
+> **npm status (2026-12-19):** `dsh-audit-log@0.3.2` is published on npm as
 > its first release. It was uploaded with a maintainer npm token, so this first
 > publication has **no npm provenance attestation**. Install it with
 > `dsh plugin --profile web add dsh-audit-log`; GitHub and local installation

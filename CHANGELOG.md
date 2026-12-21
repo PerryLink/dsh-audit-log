@@ -1,5 +1,10 @@
 # Changelog
 
+
+## 0.3.2 — 2026-12-21
+
+- Maintenance release: sync the latest repository state, metadata and documentation.
+
 ## 0.3.1 — 2026-12-18
 
 - Compatibility: declare DeepSeek Harness `0.3.0-rc.4` support in `engines.dsh` (append `>=0.3.0-0 <0.4.0-0`; existing clause kept) and add the README verification stamp (`dsh-v0.3.0-rc.4` / 2026-12-18).
