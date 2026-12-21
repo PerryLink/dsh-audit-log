@@ -59,5 +59,9 @@
   },
   "bin": {
     "dsh-audit-log": "./bin/dsh-audit-log.mjs"
+  },
+  "homepage": "https://github.com/PerryLink/dsh-audit-log#readme",
+  "bugs": {
+    "url": "https://github.com/PerryLink/dsh-audit-log/issues"
   }
 }
