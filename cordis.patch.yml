@@ -1,6 +1,6 @@
 # dsh-audit-log bundle layer: provide ctx.auditLog and the audit_log_* tools.
 - insert:
-    - id: dsh-audit-log
+    - id: perrylink-audit-log
       name: dsh-audit-log
       config:
         # Log path defaults to $DSH_HOME/audit-log/audit.jsonl (DSH_HOME, else ~/.dsh).
