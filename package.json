@@ -4,6 +4,7 @@
   "description": "Local hash-chained audit log for DeepSeek Harness: tamper-evident append, verify, tail, retention, CUA operation/approval evidence, and SIEM-friendly JSONL/JSON export.",
   "type": "module",
   "main": "./index.js",
+  "icon": "./icon.svg",
   "exports": {
     ".": "./index.js",
     "./lib/audit.mjs": "./lib/audit.mjs",

@@ -41,6 +41,15 @@ dsh plugin --profile web add /path/to/dsh-audit-log
 - 无 Client/UI 入口；提供 icon 与 `locale/*.json` 显示元数据（插件列表卡片）。真实 GUI 会话中的显示效果**未验证**。
 - 无 `Config` schema 导出；配置在 `apply(ctx, config)` 内手动校验，非法值会使激活失败并抛错。
 
+### 运行时开销与权限速览
+
+| 维度 | 声明与边界 |
+|---|---|
+| **挂载组件** | 4 个工具（`audit_log_append`、`audit_log_verify`、`audit_log_export`、`audit_log_tail`）、`ctx.auditLog` 服务与 `dsh-audit-log` CLI（纯 host，无 UI、零第三方依赖） |
+| **权限与隔离** | 仅在 `$DSH_HOME/audit-log/` 追加哈希链 JSONL 与锚点文件；CUA 证据桥为只读观察者，不拦截、不否决，也不记录输入正文或截图 |
+| **外联与网络** | 零外联、零遥测；所有日志写入、校验与 SIEM JSONL/JSON 导出均在本地完成 |
+| **模型与上下文开销** | 0 模型调用；默认限制单条 `evidence`（16 KiB）、`detail`（64 KiB）与最大条数（10,000 条）以防无界增长 |
+
 ## Trust Suite（安全治理闭环）
 
 `dsh-audit-log` 是 PerryLink **Trust Suite** 的审计权威。同一体系的其他独立、非官方插件：
