@@ -463,7 +463,7 @@ test('manifest, bundle patch and default path are coherent', async (t) => {
   const pkgUrl = new URL('../package.json', import.meta.url)
   const pkg = JSON.parse(await readFile(pkgUrl, 'utf8'))
   assert.equal(pkg.name, 'dsh-audit-log')
-  assert.equal(pkg.version, '0.3.2')
+  assert.equal(pkg.version, '0.3.3')
   assert.equal(pkg.license, 'Apache-2.0')
   assert.equal(pkg.type, 'module')
   assert.equal(pkg.main, './index.js')

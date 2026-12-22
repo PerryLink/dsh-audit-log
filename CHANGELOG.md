@@ -1,6 +1,11 @@
 # Changelog
 
 
+
+## 0.3.3 — 2026-12-23
+
+- Maintenance release: sync the latest repository state, metadata and documentation.
+
 ## 0.3.2 — 2026-12-21
 
 - Maintenance release: sync the latest repository state, metadata and documentation.
