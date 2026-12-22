@@ -18,7 +18,7 @@
     "cordis.patch.yml",
     "README.md",
     "README-en.md",
-    "docs/TRUST-SUITE.md",
+    "docs/*.md",
     "LICENSE",
     "bin",
     "locale",
