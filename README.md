@@ -7,7 +7,7 @@
 **面向 DeepSeek Harness 的本地哈希链审计日志插件：防篡改追加、完整性校验、前缀保留裁剪、只读 CUA 操作/审批证据桥与 SIEM 友好 JSONL/JSON 导出（纯 Host、零依赖）。**
 
 <!-- automd:compat -->
-DSH `>=0.3.0-rc.4 <0.4.0-0` · Node `>=24.9.0 <25` · Apache-2.0 · Zero runtime dependencies
+DSH `>=0.4.0-alpha.1 <0.5.0-0` · Node `>=24.9.0 <25` · Apache-2.0 · Zero runtime dependencies
 <!-- /automd:compat -->
 
 <!-- automd:npm-downloads -->
@@ -89,7 +89,7 @@ npm test
 
 ## 兼容性
 
-- **DeepSeek Harness**：`>=0.3.0-rc.4 <0.4.0-0`
+- **DeepSeek Harness**：`>=0.4.0-alpha.1 <0.5.0-0`
 - **Node.js**：`>=24.9.0 <25`（纯 ESM、零构建、零第三方依赖）
 
 ## 扩展与进阶
