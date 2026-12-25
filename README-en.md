@@ -7,7 +7,7 @@
 **Local hash-chained audit log for DeepSeek Harness: tamper-evident append, chain verification, prefix retention pruning, read-only CUA operation/approval evidence bridge, and SIEM-friendly JSONL/JSON export (host-only, zero dependencies).**
 
 <!-- automd:compat -->
-DSH `>=0.3.0-rc.4 <0.4.0-0` · Node `>=24.9.0 <25` · Apache-2.0 · Zero runtime dependencies
+DSH `>=0.3.0-rc.4 <0.5.0-0` · Node `>=24.9.0 <25` · Apache-2.0 · Zero runtime dependencies
 <!-- /automd:compat -->
 
 <!-- automd:npm-downloads -->
@@ -89,7 +89,7 @@ All config fields are optional and validated on `apply(ctx, config)`. See [docs/
 
 ## Compatibility
 
-- **DeepSeek Harness**: `>=0.3.0-rc.4 <0.4.0-0`
+- **DeepSeek Harness**: `>=0.3.0-rc.4 <0.5.0-0`
 - **Node.js**: `>=24.9.0 <25` (pure ESM, no build step, zero third-party dependencies)
 
 ## Extensions & Advanced Usage
