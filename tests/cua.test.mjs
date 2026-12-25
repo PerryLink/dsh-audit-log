@@ -152,8 +152,10 @@ test('autoIngest registers CUA listeners and writes hash-chained records', async
   const mock = mockContext()
   apply(mock.ctx, { path })
   assert.deepEqual(mock.listeners.map(listener => listener.eventName).sort(), [
+    'checkpoint/restore',
     'cua/operation-submit',
     'internal/dispatch',
+    'research-report/after-seal',
     'user-questions/request',
   ])
   const approvalListener = mock.listeners.find(listener => listener.eventName === 'user-questions/request')
@@ -291,7 +293,11 @@ test('cuaIngest: false keeps only session-event ingestion; autoIngest: false dis
   const pathA = await workspace(t)
   const mockA = mockContext()
   apply(mockA.ctx, { path: pathA, autoIngest: true, cuaIngest: false })
-  assert.deepEqual(mockA.listeners.map(listener => listener.eventName), ['internal/dispatch'])
+  assert.deepEqual(mockA.listeners.map(listener => listener.eventName).sort(), [
+    'checkpoint/restore',
+    'internal/dispatch',
+    'research-report/after-seal',
+  ])
   assert.equal(mockA.effects.length, 2)
 
   const pathB = await workspace(t)

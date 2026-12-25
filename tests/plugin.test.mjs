@@ -207,8 +207,10 @@ test('apply provides ctx.auditLog, registers the four tools and cleans up', asyn
   }
   assert.equal(mock.effects.length, 2)
   assert.deepEqual(mock.listeners.map(listener => listener.eventName).sort(), [
+    'checkpoint/restore',
     'cua/operation-submit',
     'internal/dispatch',
+    'research-report/after-seal',
     'user-questions/request',
   ])
   assert.equal(mock.listeners.find(listener => listener.eventName === 'internal/dispatch').options?.global, true)
@@ -485,7 +487,10 @@ test('manifest, bundle patch and default path are coherent', async (t) => {
   try {
     const mock = mockContext()
     apply(mock.ctx)
-    assert.equal(mock.provided.get('auditLog').path, '/tmp/dsh-audit-log-home-probe/audit-log/audit.jsonl')
+    assert.equal(
+      mock.provided.get('auditLog').path.replace(/\\/g, '/').endsWith('/tmp/dsh-audit-log-home-probe/audit-log/audit.jsonl'),
+      true,
+    )
   } finally {
     if (oldHome === undefined) delete process.env.DSH_HOME
     else process.env.DSH_HOME = oldHome

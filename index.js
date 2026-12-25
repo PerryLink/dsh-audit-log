@@ -396,6 +396,47 @@ export function apply(ctx, config = {}) {
       () => {
         const disposers = [
           ctx.on('internal/dispatch', createAuditIngestListener(auditLog), { global: true }),
+          ctx.on('checkpoint/restore', (payload) => {
+            try {
+              auditLog.append({
+                type: 'checkpoint.restore',
+                actor: 'plugin:dsh-checkpoint-rewind',
+                target: typeof payload?.cwd === 'string' && payload.cwd !== ''
+                  ? payload.cwd
+                  : (typeof payload?.workspaceKey === 'string' ? payload.workspaceKey : undefined),
+                outcome: 'success',
+                evidence: {
+                  checkpointId: payload?.checkpointId,
+                  provider: payload?.provider,
+                  mode: payload?.mode,
+                  restored: payload?.restored,
+                  pathCount: Array.isArray(payload?.paths) ? payload.paths.length : 0,
+                },
+              })
+            } catch {
+              // Never break rewind flow if audit log append fails.
+            }
+          }),
+          ctx.on('research-report/after-seal', (payload) => {
+            try {
+              auditLog.append({
+                type: 'research_report.sealed',
+                actor: 'plugin:dsh-research-report',
+                target: typeof payload?.reportDir === 'string' && payload.reportDir !== ''
+                  ? payload.reportDir
+                  : (typeof payload?.topic === 'string' ? payload.topic : undefined),
+                outcome: 'success',
+                evidence: {
+                  topic: payload?.topic,
+                  sealHash: payload?.sealHash,
+                  signed: Boolean(payload?.signed),
+                  evidenceCount: typeof payload?.evidenceCount === 'number' ? payload.evidenceCount : 0,
+                },
+              })
+            } catch {
+              // Never break report sealing if audit log append fails.
+            }
+          }),
         ]
         if (config?.cuaIngest !== false) {
           // `cua/operation-submit` only carries operation metadata, never input text or screenshots.

@@ -83,8 +83,10 @@ test('auto-ingests known session events, deduplicates by seq and verifies the ch
   const mock = mockContext()
   apply(mock.ctx, { path, autoIngest: true })
   assert.deepEqual(mock.listeners.map(listener => listener.eventName).sort(), [
+    'checkpoint/restore',
     'cua/operation-submit',
     'internal/dispatch',
+    'research-report/after-seal',
     'user-questions/request',
   ])
   const handler = mock.listeners.find(listener => listener.eventName === 'internal/dispatch').handler

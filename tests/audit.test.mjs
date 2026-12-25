@@ -583,11 +583,11 @@ test('normalizeOptions rejects invalid configuration', () => {
   assert.throws(() => normalizeOptions({ maxEvidenceBytes: 0 }), /maxEvidenceBytes/)
   assert.throws(() => normalizeOptions({ exportLimit: 10001 }), /exportLimit/)
   assert.throws(() => normalizeOptions(null), /must be an object/)
-  assert.equal(defaultPath('/tmp/dsh-home'), '/tmp/dsh-home/audit-log/audit.jsonl')
+  assert.equal(defaultPath('/tmp/dsh-home').replace(/\\/g, '/').endsWith('/tmp/dsh-home/audit-log/audit.jsonl'), true)
   const resolved = normalizeOptions({ home: '/tmp/dsh-home' })
-  assert.equal(resolved.path, '/tmp/dsh-home/audit-log/audit.jsonl')
-  assert.equal(resolved.statePath, '/tmp/dsh-home/audit-log/audit.jsonl.state.json')
-  assert.equal(resolved.lockPath, '/tmp/dsh-home/audit-log/audit.jsonl.lock')
+  assert.equal(resolved.path.replace(/\\/g, '/').endsWith('/tmp/dsh-home/audit-log/audit.jsonl'), true)
+  assert.equal(resolved.statePath.replace(/\\/g, '/').endsWith('/tmp/dsh-home/audit-log/audit.jsonl.state.json'), true)
+  assert.equal(resolved.lockPath.replace(/\\/g, '/').endsWith('/tmp/dsh-home/audit-log/audit.jsonl.lock'), true)
 })
 
 // ---------------------------------------------------------------------------
