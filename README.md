@@ -29,10 +29,13 @@ dsh plugin --profile <profile> add dsh-audit-log
 2. 验证插件已挂载进 profile：
 
 ```sh
+# macOS / Linux
 dsh --profile <profile> --dump-config | grep dsh-audit-log
+# Windows PowerShell
+dsh --profile <profile> --dump-config | Select-String dsh-audit-log
 ```
 
-3. 运行本地测试套件验证哈希链与生命周期：
+3. 运行本地测试套件验证哈希链与生命周期，或在对话中直接试一句：`检查当前审计日志的哈希链完整性，并汇总最近 10 条事件`：
 
 ```sh
 npm test

@@ -29,10 +29,13 @@ dsh plugin --profile <profile> add dsh-audit-log
 2. Verify profile registration:
 
 ```sh
+# macOS / Linux
 dsh --profile <profile> --dump-config | grep dsh-audit-log
+# Windows PowerShell
+dsh --profile <profile> --dump-config | Select-String dsh-audit-log
 ```
 
-3. Run the local test suite:
+3. Run the local test suite, or try in chat: `Verify the audit log hash chain and summarize the latest 10 events`:
 
 ```sh
 npm test
