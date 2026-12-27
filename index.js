@@ -386,17 +386,19 @@ export function apply(ctx, config = {}) {
   ctx.effect(() => {
     const disposers = tools.map((tool) => ctx.tools.register(tool))
     return () => {
-      for (const dispose of disposers) {
-        if (typeof dispose === 'function') dispose()
+      for (let i = disposers.length - 1; i >= 0; i--) {
+        if (typeof disposers[i] === 'function') disposers[i]()
       }
     }
   }, 'dsh-audit-log: audit_log_* tools')
   if (config?.autoIngest !== false && typeof ctx.on === 'function') {
+    const fiberSignal = ctx.fiber?.signal
     ctx.effect(
       () => {
         const disposers = [
           ctx.on('internal/dispatch', createAuditIngestListener(auditLog), { global: true }),
           ctx.on('checkpoint/restore', (payload) => {
+            if (fiberSignal?.aborted) return
             try {
               auditLog.append({
                 type: 'checkpoint.restore',
@@ -418,6 +420,7 @@ export function apply(ctx, config = {}) {
             }
           }),
           ctx.on('research-report/after-seal', (payload) => {
+            if (fiberSignal?.aborted) return
             try {
               auditLog.append({
                 type: 'research_report.sealed',
@@ -445,8 +448,8 @@ export function apply(ctx, config = {}) {
           disposers.push(ctx.on('user-questions/request', createCuaApprovalObserver(auditLog), { prepend: true }))
         }
         return () => {
-          for (const dispose of disposers) {
-            if (typeof dispose === 'function') dispose()
+          for (let i = disposers.length - 1; i >= 0; i--) {
+            if (typeof disposers[i] === 'function') disposers[i]()
           }
         }
       },

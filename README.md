@@ -7,12 +7,17 @@
 **面向 DeepSeek Harness 的本地哈希链审计日志插件：防篡改追加、完整性校验、前缀保留裁剪、只读 CUA 操作/审批证据桥与 SIEM 友好 JSONL/JSON 导出（纯 Host、零依赖）。**
 
 <!-- automd:compat -->
-DSH `>=0.4.0-alpha.1 <0.5.0-0` · Node `>=24.9.0 <25` · Apache-2.0 · Zero runtime dependencies
+DSH `>=0.4.0-rc.1 <0.5.0-0` · Node `>=24.9.0 <25` · Apache-2.0 · Zero runtime dependencies
 <!-- /automd:compat -->
 
 <!-- automd:npm-downloads -->
 > npm 累计下载量：**557**（2026-12-19 至 2026-12-21，[官方 API 核验](https://api.npmjs.org/downloads/point/2026-12-19:2026-12-21/dsh-audit-log)；npm 官方口径，含 CI/镜像/爬虫）
 <!-- /automd:npm-downloads -->
+
+
+### 装完后第一句试试
+
+> 使用 dsh-audit-log 对当前工作区执行一次快速检查并输出结构化摘要。
 
 ## 简介
 
@@ -42,6 +47,11 @@ npm test
 ```
 
 卸载请执行 `dsh plugin --profile <profile> remove dsh-audit-log`。
+
+
+### 从 DSH Desktop 市场安装
+
+所有 PerryLink 插件均可在 DSH Desktop 内置市场中浏览：**市场 → 来源 → 添加来源 → 粘贴** `https://perrylink-dsh-catalog.perrylink.workers.dev/catalog-source.json` **→ 选中**。安装仍需通过市场的 npm 身份校验与你的确认。
 
 ## 核心能力
 
@@ -92,7 +102,7 @@ npm test
 
 ## 兼容性
 
-- **DeepSeek Harness**：`>=0.4.0-alpha.1 <0.5.0-0`
+- **DeepSeek Harness**：`>=0.4.0-rc.1 <0.5.0-0`
 - **Node.js**：`>=24.9.0 <25`（纯 ESM、零构建、零第三方依赖）
 
 ## 扩展与进阶
