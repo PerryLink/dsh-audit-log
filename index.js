@@ -12,6 +12,7 @@
 import { createAuditLog, normalizeOptions, scrubString } from './lib/audit.mjs'
 import { createAuditIngestListener } from './lib/ingest.mjs'
 import { createCuaApprovalObserver, createCuaOperationListener } from './lib/cua.mjs'
+import { isFiberLive } from '@perrylink/dsh-core/runtime/lifecycle'
 
 export const name = 'dsh-audit-log'
 export const inject = ['tools']
@@ -377,7 +378,7 @@ function makeTailTool(auditLog) {
  * @param {object} [config] row config: path?, autoIngest?, cuaIngest?, maxEntries?, retentionDays?, maxEvidenceBytes?, maxDetailBytes?, exportLimit?
  */
 export function apply(ctx, config = {}) {
-  if (ctx?.fiber?.isDisposed || ctx?.fiber?.signal?.aborted) return
+  if (!isFiberLive(ctx)) return
   const settings = normalizeOptions(config)
   const auditLog = createAuditLog(settings)
   // ctx.provide registers a fiber-owned service and removes it on unload.
@@ -403,7 +404,7 @@ export function apply(ctx, config = {}) {
         const disposers = [
           ctx.on('internal/dispatch', createAuditIngestListener(auditLog), { global: true }),
           ctx.on('checkpoint/restore', (payload) => {
-            if (ctx?.fiber?.isDisposed || fiberSignal?.aborted) return
+            if (!isFiberLive(ctx)) return
             try {
               auditLog.append({
                 type: 'checkpoint.restore',
@@ -451,7 +452,7 @@ export function apply(ctx, config = {}) {
           const onCuaApproval = createCuaApprovalObserver(auditLog)
           // `cua/operation-submit` only carries operation metadata, never input text or screenshots.
           disposers.push(ctx.on('cua/operation-submit', (...args) => {
-            if (ctx?.fiber?.isDisposed || ctx?.fiber?.signal?.aborted) return
+            if (!isFiberLive(ctx)) return
             return onCuaOp(...args)
           }))
           // Pass-through waterfall observer; prepended so settled answers remain observable.
