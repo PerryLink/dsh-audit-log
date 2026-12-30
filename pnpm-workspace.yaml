@@ -1,0 +1,2 @@
+minimumReleaseAgeExclude:
+  - '@perrylink/dsh-core@0.1.0'
