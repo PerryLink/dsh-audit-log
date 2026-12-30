@@ -171,6 +171,7 @@ function makeAppendTool(auditLog) {
         return [{ type: 'text', text: `audit_log_append: seq ${value.seq}, id ${value.id}, hash ${value.hash}${pruned}` }]
       },
     },
+    isConcurrencySafe: () => false,
     async execute(args, exec) {
       try {
         const input = inputObject(args)
@@ -246,6 +247,7 @@ function makeVerifyTool(auditLog) {
         return [{ type: 'text', text: 'audit_log_verify: INVALID' }]
       },
     },
+    isConcurrencySafe: () => true,
     async execute() {
       try {
         const result = auditLog.verify()
@@ -296,6 +298,7 @@ function makeExportTool(auditLog, settings) {
         return [{ type: 'text', text: value.data === '' ? '(no matching events)' : value.data }]
       },
     },
+    isConcurrencySafe: () => true,
     async execute(args) {
       try {
         const input = inputObject(args)
@@ -350,6 +353,7 @@ function makeTailTool(auditLog) {
         return [{ type: 'text', text: events.map((event) => JSON.stringify(event)).join('\n') }]
       },
     },
+    isConcurrencySafe: () => true,
     async execute(args) {
       try {
         const input = inputObject(args)
@@ -373,6 +377,7 @@ function makeTailTool(auditLog) {
  * @param {object} [config] row config: path?, autoIngest?, cuaIngest?, maxEntries?, retentionDays?, maxEvidenceBytes?, maxDetailBytes?, exportLimit?
  */
 export function apply(ctx, config = {}) {
+  if (ctx?.fiber?.isDisposed || ctx?.fiber?.signal?.aborted) return
   const settings = normalizeOptions(config)
   const auditLog = createAuditLog(settings)
   // ctx.provide registers a fiber-owned service and removes it on unload.
@@ -398,7 +403,7 @@ export function apply(ctx, config = {}) {
         const disposers = [
           ctx.on('internal/dispatch', createAuditIngestListener(auditLog), { global: true }),
           ctx.on('checkpoint/restore', (payload) => {
-            if (fiberSignal?.aborted) return
+            if (ctx?.fiber?.isDisposed || fiberSignal?.aborted) return
             try {
               auditLog.append({
                 type: 'checkpoint.restore',
@@ -442,10 +447,17 @@ export function apply(ctx, config = {}) {
           }),
         ]
         if (config?.cuaIngest !== false) {
+          const onCuaOp = createCuaOperationListener(auditLog)
+          const onCuaApproval = createCuaApprovalObserver(auditLog)
           // `cua/operation-submit` only carries operation metadata, never input text or screenshots.
-          disposers.push(ctx.on('cua/operation-submit', createCuaOperationListener(auditLog)))
+          disposers.push(ctx.on('cua/operation-submit', (...args) => {
+            if (ctx?.fiber?.isDisposed || ctx?.fiber?.signal?.aborted) return
+            return onCuaOp(...args)
+          }))
           // Pass-through waterfall observer; prepended so settled answers remain observable.
-          disposers.push(ctx.on('user-questions/request', createCuaApprovalObserver(auditLog), { prepend: true }))
+          disposers.push(ctx.on('user-questions/request', (request, next) => (
+            ctx?.fiber?.isDisposed || ctx?.fiber?.signal?.aborted ? next() : onCuaApproval(request, next)
+          ), { prepend: true }))
         }
         return () => {
           for (let i = disposers.length - 1; i >= 0; i--) {
