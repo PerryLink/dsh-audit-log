@@ -1,0 +1,23 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    devDependencies:
+      '@perrylink/dsh-core':
+        specifier: ^0.1.0
+        version: 0.1.0
+
+packages:
+
+  '@perrylink/dsh-core@0.1.0':
+    resolution: {integrity: sha512-sIFJ+S8IsJUGAebvtKITvOPSVfPX78iFLlvMxkSlseaz3+jBttIs5wFHstHI5gIRtHDYb9ZB9mfF2UaIgfpQxA==}
+    engines: {dsh: '>=0.3.0-rc.4 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0', node: ^24.22.3 || >=26.13.1}
+
+snapshots:
+
+  '@perrylink/dsh-core@0.1.0': {}
