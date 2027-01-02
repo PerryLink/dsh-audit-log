@@ -1,122 +1,60 @@
 # dsh-audit-log
 
-[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE) [![DSH plugin](https://img.shields.io/badge/dsh--plugin-✅-green)](https://github.com/topics/dsh-plugin)
+[简体中文](README.md) | **English** | [繁體中文](README-zh-TW.md) | [日本語](README-ja.md) | [한국어](README-ko.md) | [हिन्दी](README-hi.md) | [Español](README-es.md) | [Português](README-pt.md) | [Français](README-fr.md) | [Deutsch](README-de.md) | [Русский](README-ru.md)
 
-[简体中文](README.md) | English
+Local hash-chained audit log plugin for **DeepSeek Harness (DSH 0.3/0.4.x)**, serving as the audit integrity and retention authority of PerryLink's **Trust Suite**: tamper-evident append, full-chain verification, prefix retention pruning, a read-only CUA operation/approval evidence bridge, and SIEM-friendly JSONL/JSON export (Host-only, zero runtime dependencies).
 
-**Local hash-chained audit log for DeepSeek Harness: tamper-evident append, chain verification, prefix retention pruning, read-only CUA operation/approval evidence bridge, and SIEM-friendly JSONL/JSON export (host-only, zero dependencies).**
+## Installation
 
-<!-- automd:compat -->
-DSH `>=0.4.0-rc.1 <0.5.0-0` · Node `>=24.9.0 <25 || >=26.13.1` · Apache-2.0 · Zero runtime dependencies
-<!-- /automd:compat -->
-
-<!-- automd:npm-downloads -->
-> npm total downloads: **557** (2026-12-19 to 2026-12-21, [official API](https://api.npmjs.org/downloads/point/2026-12-19:2026-12-21/dsh-audit-log); raw npm count incl. CI/mirrors/bots)
-<!-- /automd:npm-downloads -->
-
-## Overview
-
-`dsh-audit-log` serves as the integrity, retention, and SIEM export authority for PerryLink's **Trust Suite**. It appends JSONL records under `$DSH_HOME/audit-log/` chained via `sha256((prev ?? '') + '\n' + canonical(payload))` alongside a local anchor/head state snapshot. It provides the `ctx.auditLog` host service, four model-callable tools, a `dsh-audit-log` CLI, and automatic ingestion of `permissionRules/*`, `autoReview/verdict`, and read-only CUA metadata.
-
-## Quick Start
-
-1. Install the plugin:
-
-```sh
+```bash
 dsh plugin --profile <profile> add dsh-audit-log
 ```
 
-2. Verify profile registration:
+- **Compatibility**: DeepSeek Harness `>=0.3.0-rc.4 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0` (compatible with `0.4.1-alpha.1` default PTC mode), Node.js `^24.22.3 || >=26.13.1`.
+- **Trust Suite Interop**: Coordinates independently with `dsh-permission-rules`, `dsh-auto-review`, `dsh-review-inbox`, and `dsh-review-lenses` via host event contracts (see [docs/TRUST-SUITE.md](docs/TRUST-SUITE.md)).
 
-```sh
-# macOS / Linux
-dsh --profile <profile> --dump-config | grep dsh-audit-log
-# Windows PowerShell
-dsh --profile <profile> --dump-config | Select-String dsh-audit-log
-```
+## Tools & Interfaces
 
-3. Run the local test suite, or try in chat: `Verify the audit log hash chain and summarize the latest 10 events`:
+This is a Host-only tool/CLI plugin (no standalone Web UI) exposing 4 model tools, 1 Host service, and 1 CLI:
 
-```sh
-npm test
-```
+| Tool / Interface | Type | Description |
+| --- | --- | --- |
+| `audit_log_append` | Model Tool | Appends a hash-chained audit record (caller timestamp backdating disallowed). |
+| `audit_log_verify` | Model Tool | Verifies hash-chain integrity, sequence continuity, retention `anchor`, and `head` consistency. |
+| `audit_log_export` | Model Tool | Exports SIEM-friendly JSONL / JSON audit records. |
+| `audit_log_tail` | Model Tool | Views the most recent audit entries. |
+| `ctx.auditLog` | Host Service | Internal append, verify, and `prune()` API for sibling Host plugins. |
+| `dsh-audit-log` | CLI | Command-line query, verification, and export entrypoint (`./bin/dsh-audit-log.mjs`). |
 
-To uninstall, run `dsh plugin --profile <profile> remove dsh-audit-log`.
+## Typical Workflow
 
-## Core Capabilities
-
-- **Tamper-evident hash chain & anchor**: Every record includes monotonic `seq`, host-generated UTC `ts`, `prev`, and `hash`; `audit.jsonl.state.json` tracks `anchor` and `head` to detect edits, reordering, deletions, and tail truncation.
-- **Auto-ingest & read-only CUA evidence bridge**: `autoIngest: true` records `permissionRules/decision`, `permissionRules/network`, and `autoReview/verdict`; `cuaIngest: true` observes `cua/operation-submit` and `user-questions/request` metadata without blocking, vetoing, or capturing typed text or screenshots.
-- **Prefix retention & size caps**: Prunes oldest contiguous prefixes by `maxEntries` or `retentionDays` while preserving verification anchors; `detail` is stored only as `detailHash` (never plaintext), with strict byte limits on `evidence` and `detail`.
-- **SIEM export & CLI**: Exports JSONL/JSON via tools or the `dsh-audit-log` binary.
-
-## How It Works
-
-Appends are serialized through a cross-process lock (`audit.jsonl.lock`). Each event hashes `detail` into `detailHash`, applies best-effort scrubbing to `evidence`, links to the previous `hash`, appends to `audit.jsonl`, and updates `audit.jsonl.state.json`. `verify` recomputes every hash and checks `prev`, `seq`, `anchor`, and `head`, returning `ok: false` with a precise `firstBad` diagnostic when tampering is detected.
-
-## Commands, Tools & UI
-
-| Tool / Interface | Kind | Purpose |
-|---|---|---|
-| `audit_log_append` | Model tool | Appends a hash-chained audit event (host UTC timestamp, no backdating) |
-| `audit_log_verify` | Model tool | Verifies chain hashes, sequence continuity, retention anchor, and head |
-| `audit_log_export` | Model tool | Exports SIEM-friendly JSONL / JSON records |
-| `audit_log_tail` | Model tool | Returns the most recent audit records |
-| `ctx.auditLog` | Host service | Programmatic append, verify, and `prune()` API for sibling host plugins |
-| `dsh-audit-log` | CLI | Command-line inspection, verification, and export (`./bin/dsh-audit-log.mjs`) |
+1. **Integrity Check**: Call `audit_log_verify` to validate the full hash chain and anchor, then `audit_log_tail` to review recent events.
+2. **Automatic Capture & Read-Only Bridge**: With `autoIngest` and `cuaIngest` enabled by default, `permissionRules/*`, `autoReview/verdict`, and structured CUA operation/approval metadata are recorded automatically.
+3. **SIEM Archival**: Export JSONL/JSON records via `audit_log_export` or the `dsh-audit-log` CLI for external SIEM ingestion.
 
 ## Configuration
 
-All config fields are optional and validated on `apply(ctx, config)`. See [docs/configuration.md](docs/configuration.md) for the full option table and verification failure codes.
+All keys are optional with the defaults below; see [docs/configuration.md](docs/configuration.md) for full details and verification failure codes:
 
-```yaml
-- insert:
-    - id: dsh-audit-log
-      name: dsh-audit-log
-      config:
-        autoIngest: true
-        cuaIngest: true
-        maxEntries: 10000
-        retentionDays: 0
-        maxEvidenceBytes: 16384
-        maxDetailBytes: 65536
-        exportLimit: 1000
-```
+| Key | Default | Description |
+| --- | --- | --- |
+| `autoIngest` | `true` | Automatically logs `permissionRules/decision`, `permissionRules/network`, and `autoReview/verdict`. |
+| `cuaIngest` | `true` | Passively records structured metadata from `cua/operation-submit` and `user-questions/request`. |
+| `maxEntries` | `10000` | Maximum retained entries; prunes the oldest contiguous prefix and updates the anchor when exceeded. |
+| `retentionDays` | `0` | Day-based retention threshold (`0` disables age-based pruning). |
+| `maxEvidenceBytes` | `16384` | Maximum byte size for a single entry's `evidence` payload. |
+| `maxDetailBytes` | `65536` | Maximum byte size for `detail` before computing `detailHash`. |
+| `exportLimit` | `1000` | Default maximum entries returned per `audit_log_export` call. |
 
-## Security Boundaries, Permissions & Known Limitations
+## Security & Privacy
 
-- **Zero network, local storage only**: Writes strictly under `$DSH_HOME/audit-log/` (`audit.jsonl`, `audit.jsonl.state.json`, `audit.jsonl.lock`) with zero outbound network or model calls.
-- **Observer-only CUA bridge**: Never hooks `cua/operation-prepare`, never logs prompt text, choices, clipboard contents, or screenshots, and cannot veto or revoke grants.
-- **Fail-closed anchor checks**: Missing state files on pruned logs fail verification with `missing-anchor` and block further appends. Scrubbing is best-effort, not full DLP.
-- **Verification scope**: Verified via temp-profile install, Cordis lifecycle checks, and unit tests; live GUI tool invocation has not yet been tested end-to-end.
+- **Zero Outbound Calls**: Reads and writes only `$DSH_HOME/audit-log/` (`audit.jsonl`, `audit.jsonl.state.json`, `audit.jsonl.lock`) with no network or LLM calls.
+- **Read-Only CUA Boundary & Fail-Closed Protection**: Never subscribes to `cua/operation-prepare`, never stores text inputs, clipboard contents, or screenshots; persists only `detailHash` instead of plaintext `detail`; fails closed with `missing-anchor` if state files are missing on a pruned log.
 
-## Compatibility
+## Documentation & License
 
-- **DeepSeek Harness**: `>=0.4.0-rc.1 <0.5.0-0`
-- **Node.js**: `>=24.9.0 <25 || >=26.13.1` (pure ESM, no build step, zero third-party dependencies)
-
-## Extensions & Advanced Usage
-
-Host plugins can inject `auditLog` via Cordis to append domain events and trigger `ctx.auditLog.prune()`. Shared Trust Suite event contracts are documented in [docs/TRUST-SUITE.md](docs/TRUST-SUITE.md).
-
-## FAQ
-
-- **Will deleting a middle line or truncating the tail be detected?**
-  Yes. `audit_log_verify` reports `prev-mismatch`, `seq-mismatch`, or `truncated-tail` in `firstBad` with the exact index and line number.
-- **Does the CUA evidence bridge capture typed passwords or screenshots?**
-  No. It only observes structured metadata from `cua/operation-submit` and `user-questions/request` and never accesses `cua/operation-prepare`, typed text, or screenshots.
-- **Why is `detail` not stored in plaintext?**
-  To keep sensitive payloads off disk, `detail` is scrubbed, canonicalized, and stored only as a 64-char hex `detailHash`.
-
-## Ecosystem & Interoperability
-
-Part of PerryLink's **Trust Suite** alongside `dsh-permission-rules`, `dsh-auto-review`, `dsh-review-inbox`, and `dsh-review-lenses` (independently installed, communicating via host events with no shared storage). See the full 99-plugin catalog in [docs/family.md](docs/family.md).
-
-## Development & License
-
-- Local verification: `npm test` (`node --test tests/*.test.mjs`)
+- Chinese Market Listing: [docs/MARKET-zh.md](docs/MARKET-zh.md)
+- English Market Listing: [docs/MARKET-en.md](docs/MARKET-en.md)
+- Configuration & Failure Codes: [docs/configuration.md](docs/configuration.md) · Trust Suite Contract: [docs/TRUST-SUITE.md](docs/TRUST-SUITE.md)
+- Screenshot Storyboard: [docs/SCREENSHOT-STORYBOARD.md](docs/SCREENSHOT-STORYBOARD.md)
 - License: Apache-2.0 (see [LICENSE](LICENSE))
-
-<!-- automd:footer -->
-© PerryLink · Apache-2.0 · [GitHub](https://github.com/PerryLink/dsh-audit-log)
-<!-- /automd:footer -->

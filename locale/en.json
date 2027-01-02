@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "Audit log",
-    "description": "Local hash-chained audit log for DeepSeek Harness: tamper-evident append, verify, tail, retention, CUA operation/approval evidence and SIEM-friendly export."
+    "description": "Local hash-chained audit log for DeepSeek Harness: tamper-evident append, verify, tail, retention, CUA operation/approval evidence and SIEM-friendly export.",
+    "detail": "dsh-audit-log is the tamper-evident audit authority of PerryLink's Trust Suite, providing 4 model tools (audit_log_append, audit_log_verify, audit_log_export, audit_log_tail), the ctx.auditLog Host service, and the dsh-audit-log CLI with SHA-256 hash-chain verification, prefix retention pruning, and read-only CUA metadata capture—zero outbound calls and zero runtime dependencies. See docs/MARKET-en.md for full details."
   }
 }

@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "审计日志",
-    "description": "DeepSeek Harness 本地哈希链审计日志：防篡改追加、校验、查看尾部、保留策略、CUA 操作/审批证据与 SIEM 友好导出。"
+    "description": "DeepSeek Harness 本地哈希链审计日志：防篡改追加、校验、查看尾部、保留策略、CUA 操作/审批证据与 SIEM 友好导出。",
+    "detail": "dsh-audit-log 是 PerryLink Trust Suite 的本地哈希链审计权威插件，提供 audit_log_append、audit_log_verify、audit_log_export、audit_log_tail 四个工具、ctx.auditLog Host 服务与 dsh-audit-log CLI，支持防篡改链校验、前缀裁剪与只读 CUA 操作/审批元数据采集，零外联、零第三方依赖。详细市场说明见 docs/MARKET-zh.md。"
   }
 }

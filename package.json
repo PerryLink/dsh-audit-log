@@ -17,7 +17,7 @@
     "lib",
     "cordis.patch.yml",
     "README.md",
-    "README-en.md",
+    "README-*.md",
     "docs/*.md",
     "LICENSE",
     "bin",
@@ -41,7 +41,8 @@
     "dsh": ">=0.3.0-rc.4 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0"
   },
   "scripts": {
-    "check": "node --test tests/*.test.mjs",
+    "check:readmes": "node scripts/check-readme-sync.mjs",
+    "check": "node --test tests/*.test.mjs && pnpm run check:readmes",
     "test": "node --test tests/*.test.mjs"
   },
   "keywords": [
